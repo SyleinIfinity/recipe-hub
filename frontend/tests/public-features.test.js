@@ -1,3 +1,4 @@
+import { scaleQuantity } from '../../shared/servings.js';
 import { createElement as h } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
@@ -176,10 +177,12 @@ it('PUB-U06 Profile renders only public fields and requests only the public auth
   expect(container.textContent).not.toContain('private-hash');
   expect(container.querySelector('script')).toBeNull();
   expect(container.textContent).not.toContain('admin');
-  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
-    '/api/v1/users/' + id,
-    '/api/v1/users/' + id + '/recipes?page=1&limit=12',
-  ]);
+  await waitFor(() =>
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      '/api/v1/users/' + id,
+      '/api/v1/users/' + id + '/recipes?page=1&limit=12',
+    ]),
+  );
 });
 it('PUB-U07 category page2 and ingredient limits expose real supported GETs', async () => {
   const categories = Array.from({ length: 100 }, (_, i) => ({
@@ -299,4 +302,20 @@ it('keeps a newly checked ingredient when removing a different applied ingredien
   expect(new URLSearchParams(window.location.search).get('ingredientIds')).toBe(
     second,
   );
+});
+
+it('scales only numeric quantities within the recipe serving range and keeps full calculation precision', () => {
+  expect(scaleQuantity(400, 4, 6)).toBe(600);
+  expect(scaleQuantity(0, 4, 1)).toBe(0);
+  expect(scaleQuantity(1, 3, 1)).toBeCloseTo(1 / 3, 14);
+  expect(scaleQuantity(null, 4, 12)).toBeNull();
+  for (const args of [
+    [1, 0, 2],
+    [1, 2, 101],
+    [1, 2, 1.5],
+    [-1, 1, 2],
+    [Infinity, 1, 2],
+    [Number.MAX_VALUE, 1, 2],
+  ])
+    expect(() => scaleQuantity(...args)).toThrow(RangeError);
 });

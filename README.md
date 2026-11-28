@@ -2,8 +2,8 @@
 
 Recipe Hub là website công thức nấu ăn tiếng Việt của đồ án Cơ sở dữ liệu phi quan hệ. Người dùng có thể tìm món, đọc nguyên liệu và các bước, quản lý tài khoản, soạn bản nháp và xuất bản công thức.
 
-- **Web** — Trang chủ, Khám phá, chi tiết công thức, hồ sơ công khai, xác thực, tài khoản và trình soạn. Thư viện có bốn mục Đã đăng, Bản nháp, Đã lưu, Yêu thích. Cộng đồng hỗ trợ thích, lưu món, bình luận và phản hồi. Trình soạn có xem trước bài viết và trang chi tiết. Tác giả cập nhật trực tiếp nội dung đã đăng hoặc chuyển về nháp để thay ảnh trước khi xuất bản lại.
-- **API** — Danh mục, nguyên liệu, xác thực qua session, tìm kiếm, quản lý công thức và ảnh. Backend cũng có Favorites, đánh giá, bình luận, báo cáo và kiểm duyệt. Dashboard quản trị và giao diện review chưa được tích hợp.
+- **Web** — Trang chủ, Khám phá, chi tiết công thức, hồ sơ công khai, xác thực, tài khoản và trình soạn. Thư viện có bốn mục Đã đăng, Bản nháp, Đã lưu, Yêu thích. Cộng đồng hỗ trợ thích, lưu món, bình luận, phản hồi, đánh giá món và báo cáo vi phạm. Trình soạn có xem trước bài viết và trang chi tiết. Tác giả cập nhật trực tiếp nội dung đã đăng hoặc chuyển về nháp để thay ảnh trước khi xuất bản lại.
+- **API** — Danh mục, nguyên liệu, xác thực qua session, tìm kiếm, quản lý công thức và ảnh. Backend cũng có Favorites, đánh giá, bình luận, báo cáo và kiểm duyệt. Quản trị viên truy cập hàng đợi báo cáo, quản lý tài khoản và nhật ký từ mục Tài khoản. Dashboard thống kê còn trong roadmap.
 
 Repo `source/` dùng npm workspaces. Backend chạy Node.js, Express, Mongoose và MongoDB. Frontend dùng React, Vite, JavaScript và CSS. Media dùng Cloudinary qua backend hoặc adapter fake cho local. OpenAPI 3.1 mô tả contract. Vitest và Playwright kiểm thử.
 

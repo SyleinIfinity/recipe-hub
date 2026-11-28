@@ -57,6 +57,13 @@ export function createUserModel(connection) {
       },
       emailVerifiedAt: { type: Date, default: null },
       preferences: { type: preferences, default: () => ({}) },
+      statusVersion: {
+        type: Number,
+        default: 0,
+        min: 0,
+        validate: Number.isSafeInteger,
+      },
+      statusIntent: { type: mongoose.Schema.Types.ObjectId, select: false },
       authVersion: { type: Number, default: 0, select: false },
     },
     { collection: 'user', timestamps: true, strict: 'throw' },

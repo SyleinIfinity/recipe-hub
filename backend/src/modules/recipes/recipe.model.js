@@ -125,6 +125,9 @@ export function createRecipeModel(connection) {
       },
       publishedAt: { type: Date, default: null },
       deletedAt: { type: Date, default: null },
+      adminDeletedAt: { type: Date, default: null, select: false },
+      notificationDueAt: { type: Date, select: false },
+      notificationCursor: { type: Schema.Types.ObjectId, select: false },
       version: {
         type: Number,
         min: 0,
@@ -160,6 +163,10 @@ export function createRecipeModel(connection) {
   schema.pre('validate', function () {
     Object.assign(this, recipeSearchFields(this));
   });
+  schema.index(
+    { notificationDueAt: 1, _id: 1 },
+    { partialFilterExpression: { notificationDueAt: { $type: 'date' } } },
+  );
   for (const [field, name] of [
     ['searchTokens', 'public_search_tokens'],
     ['categoryId', 'public_category'],
@@ -185,6 +192,10 @@ export function createRecipeModel(connection) {
     publishedAt: -1,
     _id: -1,
   });
+  schema.index(
+    { publishedAt: -1, _id: -1 },
+    { partialFilterExpression: { publishedAt: { $type: 'date' } } },
+  );
   schema.index({ coverImageAssetId: 1 });
   schema.index({ 'steps.imageAssetId': 1 });
   return connection.model('Recipe', schema);

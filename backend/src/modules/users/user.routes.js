@@ -8,6 +8,7 @@ import {
   profileSchema,
   preferencesSchema,
   listUsersSchema,
+  auditQuery,
   statusSchema,
 } from './user.validation.js';
 export function userRoutes(controller, authenticate) {
@@ -36,6 +37,13 @@ export function userRoutes(controller, authenticate) {
     controller.updatePreferences,
   );
   router.get(
+    '/admin/audit-logs',
+    authenticate,
+    authorize('admin'),
+    validate(auditQuery, 'query'),
+    controller.audit,
+  );
+  router.get(
     '/admin/users',
     authenticate,
     authorize('admin'),
@@ -47,6 +55,16 @@ export function userRoutes(controller, authenticate) {
     authenticate,
     authorize('admin'),
     validate(userParams, 'params'),
+    validate(z.strictObject({}), 'query'),
+    validate(
+      z.object({
+        'idempotency-key': z
+          .uuidv4()
+          .transform((v) => v.toLowerCase())
+          .optional(),
+      }),
+      'headers',
+    ),
     validate(statusSchema),
     controller.changeStatus,
   );

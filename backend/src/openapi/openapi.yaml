@@ -821,6 +821,89 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdatePreferencesRequest'
+  /api/v1/admin/audit-logs:
+    get:
+      operationId: listAdminAuditLogs
+      tags: [Users]
+      summary: Read administrative decisions and reconciliation outcomes
+      security:
+        - SessionCookie: []
+      parameters:
+        - {
+            name: page,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 10000, default: 1 },
+          }
+        - $ref: '#/components/parameters/Limit'
+        - {
+            name: action,
+            in: query,
+            schema:
+              {
+                enum:
+                  [
+                    user_status_change,
+                    recipe_moderation,
+                    comment_moderation,
+                    review_moderation,
+                    report_resolution,
+                  ],
+              },
+          }
+        - {
+            name: targetType,
+            in: query,
+            schema: { enum: [user, recipe, comment, report, review] },
+          }
+        - {
+            name: targetId,
+            in: query,
+            schema: { type: string, pattern: '^[a-fA-F0-9]{24}$' },
+          }
+        - {
+            name: actorId,
+            in: query,
+            schema: { type: string, pattern: '^[a-fA-F0-9]{24}$' },
+          }
+        - {
+            name: outcome,
+            in: query,
+            schema: { enum: [pending, applied, conflict, not_found] },
+          }
+        - {
+            name: from,
+            in: query,
+            schema: { type: string, format: date-time },
+            description: Inclusive creation time,
+          }
+        - {
+            name: to,
+            in: query,
+            schema: { type: string, format: date-time },
+            description: Exclusive creation time,
+          }
+      responses:
+        '200':
+          description: No-store. Newest decisions first with ID tie-break. Legacy pending decisions may require manual review.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [success, data, meta]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditEntry'
+                  meta:
+                    $ref: '#/components/schemas/UserPaginationMeta'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/v1/admin/users:
     get:
       operationId: listUsers
@@ -846,6 +929,13 @@ paths:
             enum:
               - active
               - suspended
+        - { name: role, in: query, schema: { enum: [user, admin] } }
+        - {
+            name: q,
+            in: query,
+            schema: { type: string, minLength: 2, maxLength: 80 },
+            description: Literal display name or email prefix,
+          }
       responses:
         '200':
           description: Thành công.
@@ -888,7 +978,7 @@ paths:
       tags:
         - Users
       summary: Khóa/mở tài khoản (Admin)
-      description: Chỉ active Admin. Không tự sửa status mình; vô hiệu phiên cũ, ghi audit.
+      description: Active admin can change user-role targets only. Each committed status decision revokes old sessions once. Stale versions, conflicting keys or pending operations return 409.
       security:
         - SessionCookie: []
       parameters:
@@ -899,6 +989,10 @@ paths:
             type: string
             pattern: ^[a-fA-F0-9]{24}$
         - $ref: '#/components/parameters/CsrfToken'
+        - name: Idempotency-Key
+          in: header
+          schema: { type: string, format: uuid }
+          description: Optional actor-scoped UUIDv4. Keep the same key and expected version when checking an uncertain decision.
       responses:
         '200':
           description: Thành công.
@@ -1042,6 +1136,50 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
   /api/v1/admin/categories:
+    get:
+      operationId: listAdminCategories
+      tags: [Categories]
+      summary: Danh sách quản trị gồm cả mục đã vô hiệu hóa
+      description: Chỉ active admin. Tìm tiền tố literal theo tên hoặc slug (danh mục), tên hoặc alias (nguyên liệu). Lọc trước khi phân trang và đếm.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: active
+          in: query
+          schema: { type: boolean }
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 100 }
+      responses:
+        '200':
+          description: Trang catalog và tổng số mục khớp.
+          headers:
+            Cache-Control:
+              schema: { const: 'private, no-store' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [success, data, meta]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/CategoryDTO' }
+                  meta: { $ref: '#/components/schemas/UserPaginationMeta' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/QueryTimeout'
     post:
       operationId: createCategory
       tags:
@@ -1168,6 +1306,50 @@ paths:
             example:
               isActive: false
   /api/v1/admin/ingredients:
+    get:
+      operationId: listAdminIngredients
+      tags: [Ingredients]
+      summary: Danh sách quản trị gồm cả mục đã vô hiệu hóa
+      description: Chỉ active admin. Tìm tiền tố literal theo tên hoặc slug (danh mục), tên hoặc alias (nguyên liệu). Lọc trước khi phân trang và đếm.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: active
+          in: query
+          schema: { type: boolean }
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 100 }
+      responses:
+        '200':
+          description: Trang catalog và tổng số mục khớp.
+          headers:
+            Cache-Control:
+              schema: { const: 'private, no-store' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [success, data, meta]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/IngredientDTO' }
+                  meta: { $ref: '#/components/schemas/UserPaginationMeta' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/QueryTimeout'
     post:
       operationId: createIngredient
       tags:
@@ -2406,6 +2588,160 @@ paths:
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '500': { $ref: '#/components/responses/InternalError' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/recipes/{recipeId}/clone:
+    post:
+      operationId: cloneOwnerRecipe
+      tags:
+        - Recipes
+      summary: Copy an owned recipe revision into a private draft
+      description: Reuse the same UUID and source version on retry. Hidden, pending and deleted sources are ineligible. The new draft has new step identities and no photos or interactions.
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: recipeId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{24}$
+        - $ref: '#/components/parameters/CsrfToken'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            {
+              type: string,
+              format: uuid,
+              pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
+            }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecipeTransitionRequest'
+            example:
+              version: 0
+      responses:
+        '201':
+          description:
+            Success. No-store. Image references use the same-origin authorization gateway; assets
+            absent return null.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/OwnerRecipeDTO'
+                required:
+                  - success
+                  - data
+        '400':
+          description: Invalid params/query
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Active session required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: CSRF invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Not found or not visible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Source version changed, key conflict or prior draft unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Invalid body or catalog reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Mutation limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Sanitized internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Transition outcome uncertain or secure delivery unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/discovery/featured:
+    get:
+      parameters: []
+      operationId: getFeaturedRecipes
+      tags: [Recipes]
+      summary: Most liked among the latest forty visible recipes
+      description: Up to four with at least one eligible favorite. Ties use first publication date then ID descending. No query parameters.
+      security: []
+      responses:
+        '200':
+          description: Ranked public cards
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: array
+                    maxItems: 4
+                    items:
+                      $ref: '#/components/schemas/PublicRecipeCardDTO'
+        '400':
+          description: Invalid query
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Rate limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Query timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
   /api/v1/recipes/{recipeId}/publish:
     patch:
       operationId: publishRecipe
@@ -3304,6 +3640,11 @@ paths:
                       - page
                       - limit
                       - total
+                  distribution:
+                    type: object
+                    required: ['1', '2', '3', '4', '5']
+                    propertyNames: { enum: ['1', '2', '3', '4', '5'] }
+                    additionalProperties: { type: integer, minimum: 0 }
                   summary:
                     $ref: '#/components/schemas/RatingSummaryDTO'
                 required:
@@ -3311,6 +3652,7 @@ paths:
                   - data
                   - meta
                   - summary
+                  - distribution
         '400':
           description: Invalid ID/query/header
           content:
@@ -3368,6 +3710,98 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
   /api/v1/recipes/{recipeId}/my-review:
+    get:
+      operationId: getMyReview
+      tags: [Reviews]
+      summary: Read the active viewer's review state on a public recipe
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: recipeId
+          in: path
+          required: true
+          schema: *a3
+      responses:
+        '200':
+          description: Private, no-store. Restricted takes precedence over self-deletion.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    oneOf:
+                      - type: object
+                        additionalProperties: false
+                        required: [state]
+                        properties:
+                          state: { enum: [none, deleted, restricted] }
+                      - type: object
+                        additionalProperties: false
+                        required: [state, rating, content]
+                        properties:
+                          state: { const: active }
+                          rating: { type: integer, minimum: 1, maximum: 5 }
+                          content: { type: string, maxLength: 1000 }
+        '400':
+          description: Invalid ID/query/header
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: CSRF_INVALID or FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Invisible, unavailable or not owned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Unique/state/version/idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Strict body validation or eligibility error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Shared social mutation rate limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Sanitized internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description:
+            MODERATION_UNCERTAIN, MODERATION_PENDING, COMMENT_UNCERTAIN or QUERY_TIMEOUT; retry
+            safely/reconcile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
     put:
       operationId: putMyReview
       tags:
@@ -3766,6 +4200,57 @@ paths:
             schema:
               $ref: '#/components/schemas/CommentCreateRequest'
   /api/v1/comments/{commentId}:
+    get:
+      operationId: getPublicComment
+      tags: [Comments]
+      summary: Read a currently visible comment by ID
+      description: Rechecks the public recipe, active authors and visible parent. Unavailable comments return 404.
+      security: []
+      parameters:
+        - name: commentId
+          in: path
+          required: true
+          schema: *a3
+      responses:
+        '200':
+          description: Success; Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/CommentDTO'
+                required:
+                  - success
+                  - data
+        '400':
+          description: Invalid comment ID or unsupported query parameter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Comment unavailable under public visibility rules
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Sanitized internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: QUERY_TIMEOUT during a bounded visibility read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
     patch:
       operationId: updateMyComment
       tags:
@@ -3950,6 +4435,16 @@ paths:
         - SessionCookie: []
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            {
+              type: string,
+              format: uuid,
+              pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
+            }
+          description: Actor-scoped UUIDv4. Same normalized submission returns the original report and its current status, including after resolution. A different payload with the same key returns 409.
       responses:
         '201':
           description: Success; Cache-Control no-store.
@@ -4028,6 +4523,188 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ReportRequest'
+  /api/v1/admin/dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      parameters: []
+      tags: [Administration]
+      summary: Tổng hiện tại và tối đa 20 danh mục theo số món công khai. Các collection được đọc độc lập.
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Thống kê quản trị.
+          headers:
+            Cache-Control:
+              schema: { const: 'private, no-store' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data: { $ref: '#/components/schemas/DashboardSummary' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/QueryTimeout'
+  /api/v1/admin/dashboard/activity:
+    get:
+      operationId: getDashboardActivity
+      tags: [Administration]
+      summary: Sự kiện trong khoảng [from, to), tối đa 366 ngày. Chỉ trả kỳ có sự kiện. Tuần bắt đầu thứ Hai theo timezone.
+      security:
+        - SessionCookie: []
+      parameters:
+        - {
+            'name': 'from',
+            'in': 'query',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'date-time' },
+          }
+        - {
+            'name': 'to',
+            'in': 'query',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'date-time' },
+          }
+        - {
+            'name': 'granularity',
+            'in': 'query',
+            'required': false,
+            'schema': { 'enum': ['day', 'week', 'month'], 'default': 'day' },
+          }
+        - {
+            'name': 'timezone',
+            'in': 'query',
+            'required': false,
+            'schema': { 'type': 'string', 'maxLength': 64, 'default': 'UTC' },
+          }
+      responses:
+        '200':
+          description: Thống kê quản trị.
+          headers:
+            Cache-Control:
+              schema: { const: 'private, no-store' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data: { $ref: '#/components/schemas/DashboardActivity' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/QueryTimeout'
+  /api/v1/admin/recipes:
+    get:
+      operationId: listAdminRecipes
+      tags: [Moderation]
+      summary: Công thức đã từng xuất bản
+      description: Admin đọc metadata của bài từng xuất bản. Chỉ bài còn ở trạng thái published có tiêu đề và được tìm theo tên. Không trả tệp hay nội dung đang soạn.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - { name: status, in: query, schema: { enum: [published, draft] } }
+        - {
+            name: moderationStatus,
+            in: query,
+            schema: { enum: [normal, hidden] },
+          }
+        - name: q
+          in: query
+          schema: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        '200':
+          description: Trang công thức và tổng số mục khớp.
+          headers:
+            Cache-Control:
+              schema: { const: 'private, no-store' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [success, data, meta]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminRecipeDTO' }
+                  meta: { $ref: '#/components/schemas/UserPaginationMeta' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/QueryTimeout'
+  /api/v1/admin/reviews:
+    get:
+      operationId: listAdminReviews
+      tags: [Moderation]
+      summary: Liệt kê đánh giá để kiểm duyệt
+      description: Chỉ đánh giá của tài khoản active trên món công khai. Loại bỏ review tự xóa. Tombstone quản trị giữ metadata và loại nội dung, số sao.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - {
+            name: status,
+            in: query,
+            schema: { enum: [visible, hidden, deleted] },
+          }
+      responses:
+        '200':
+          description: Trang đánh giá và tổng số mục khớp.
+          headers:
+            Cache-Control:
+              schema: { const: 'private, no-store' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [success, data, meta]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminReviewDTO' }
+                  meta: { $ref: '#/components/schemas/UserPaginationMeta' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/QueryTimeout'
   /api/v1/admin/reports:
     get:
       operationId: listAdminReports
@@ -4241,13 +4918,8 @@ paths:
       operationId: moderateRecipe
       tags:
         - Moderation
-      summary: Hide or restore recipe moderation with audit
-      description:
-        Required key + version + reason for both states. Historically published,
-        complete/notdeleted target only. Change moderationStatus/version/reason, never publish/alter
-        content/ownership/media/slug. Durable audit intent before target CAS; pending marker blocks
-        new decisions until repaired. Repeated same-key replay original receipt200, new key
-        same-state409.
+      summary: Hide, restore or soft-delete a previously published recipe with audit
+      description: Quyết định có reason, version và idempotency key. Xóa mềm giữ Recipe và các tương tác, đồng thời tháo ảnh bìa/step trong CAS. Worker kiểm tra tham chiếu trước khi đưa ảnh đã tháo vào thời gian chờ.
       security:
         - SessionCookie: []
       parameters:
@@ -4335,6 +5007,100 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/RecipeModerationRequest'
+  /api/v1/admin/reviews/{reviewId}/moderation:
+    patch:
+      operationId: moderateReview
+      tags:
+        - Moderation
+      summary: Kiểm duyệt hoặc xóa mềm đánh giá
+      description: Nhận visible, hidden, deleted. Yêu cầu version, lý do và key. Dấu xóa quản trị ngăn reviewer tạo lại. Chỉ khởi tạo quyết định trên review của tài khoản active ở món công khai.
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: reviewId
+          in: path
+          required: true
+          schema: *a3
+        - $ref: '#/components/parameters/CsrfToken'
+        - *a6
+      responses:
+        '200':
+          description: Success; Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/ModerationReceiptDTO'
+                required:
+                  - success
+                  - data
+        '400':
+          description: Invalid ID/query/header
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: CSRF_INVALID or FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Invisible, unavailable or not owned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Unique/state/version/idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Strict body validation or eligibility error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Shared social mutation rate limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Sanitized internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description:
+            MODERATION_UNCERTAIN, MODERATION_PENDING, COMMENT_UNCERTAIN or QUERY_TIMEOUT; retry
+            safely/reconcile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewModerationRequest'
   /api/v1/admin/comments/{commentId}/moderation:
     patch:
       operationId: moderateComment
@@ -4508,8 +5274,961 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/users/{userId}/followers:
+    get:
+      operationId: listFollowers
+      tags:
+        - Following
+      summary: Followers with active accounts
+      security: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-fA-F]{24}$
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: Followers with active accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FollowAuthorDTO'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                required:
+                  - success
+                  - data
+                  - meta
+        '400':
+          description: Invalid parameter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Unavailable target
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Query or delivery requires retry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/users/{userId}/following:
+    get:
+      operationId: listUserFollowing
+      tags:
+        - Following
+      summary: Active authors this user follows
+      security: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-fA-F]{24}$
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: Active authors this user follows
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FollowAuthorDTO'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                required:
+                  - success
+                  - data
+                  - meta
+        '400':
+          description: Invalid parameter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Unavailable target
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Query or delivery requires retry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/users/{userId}/follow-summary:
+    get:
+      operationId: getFollowSummary
+      tags:
+        - Following
+      summary: Counts of active accounts in both directions
+      security: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-fA-F]{24}$
+      responses:
+        '200':
+          description: Counts of active accounts in both directions
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      followers:
+                        type: integer
+                        minimum: 0
+                      following:
+                        type: integer
+                        minimum: 0
+                    required:
+                      - followers
+                      - following
+                required:
+                  - success
+                  - data
+        '400':
+          description: Invalid parameter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Unavailable target
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Query or delivery requires retry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/me/following:
+    get:
+      operationId: listMyFollowing
+      tags:
+        - Following
+      summary: Authors followed by the session owner
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: Authors followed by the session owner
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FollowAuthorDTO'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                required:
+                  - success
+                  - data
+                  - meta
+        '400':
+          description: Invalid parameter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Unavailable target
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Query or delivery requires retry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/me/following/{userId}:
+    get:
+      operationId: getMyFollow
+      tags:
+        - Following
+      summary: My follow membership
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-fA-F]{24}$
+      responses:
+        '200':
+          description: My follow membership
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      following:
+                        type: boolean
+                    required:
+                      - following
+                required:
+                  - success
+                  - data
+        '400':
+          description: Invalid parameter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Unavailable target
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Query or delivery requires retry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    put:
+      operationId: putMyFollow
+      tags:
+        - Following
+      summary: Idempotently follow an active user
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-fA-F]{24}$
+      responses:
+        '200':
+          description: Idempotently follow an active user
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      following:
+                        type: boolean
+                    required:
+                      - following
+                required:
+                  - success
+                  - data
+        '400':
+          description: Invalid parameter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: CSRF invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Unavailable target
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Invalid submission
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Mutation limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Query or delivery requires retry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    delete:
+      operationId: deleteMyFollow
+      tags:
+        - Following
+      summary: Idempotently unfollow including a suspended target
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-fA-F]{24}$
+      responses:
+        '200':
+          description: Idempotently unfollow including a suspended target
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      following:
+                        type: boolean
+                    required:
+                      - following
+                required:
+                  - success
+                  - data
+        '400':
+          description: Invalid parameter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: CSRF invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Unavailable target
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Invalid submission
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Mutation limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Query or delivery requires retry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/me/feed:
+    get:
+      operationId: getFollowingFeed
+      tags:
+        - Following
+      summary: Public recipes of followed authors ordered by first publication
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: Public recipes of followed authors ordered by first publication
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PublicRecipeCardDTO'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                required:
+                  - success
+                  - data
+                  - meta
+        '400':
+          description: Invalid parameter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Unavailable target
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Query or delivery requires retry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/me/notifications:
+    get:
+      operationId: getMyNotifications
+      tags:
+        - Notifications
+      summary: Private notification history and current target availability
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: status
+          in: query
+          schema:
+            enum:
+              - all
+              - read
+              - unread
+            default: all
+      responses:
+        '200':
+          description: Private notification history and current target availability
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/NotificationDTO'
+                  meta:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      page:
+                        type: integer
+                        minimum: 1
+                      limit:
+                        type: integer
+                        minimum: 1
+                        maximum: 50
+                      total:
+                        type: integer
+                        minimum: 0
+                      cutoff:
+                        type: string
+                        format: date-time
+                    required:
+                      - page
+                      - limit
+                      - total
+                      - cutoff
+                required:
+                  - success
+                  - data
+                  - meta
+        '400':
+          description: Invalid parameter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Unavailable target
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Query or delivery requires retry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/me/notifications/unread-count:
+    get:
+      operationId: getUnreadCount
+      tags:
+        - Notifications
+      summary: Count unread notifications for the session owner
+      security:
+        - SessionCookie: []
+      parameters: []
+      responses:
+        '200':
+          description: Count unread notifications for the session owner
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      unreadCount:
+                        type: integer
+                        minimum: 0
+                    required:
+                      - unreadCount
+                required:
+                  - success
+                  - data
+        '400':
+          description: Invalid parameter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Unavailable target
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Query or delivery requires retry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/me/notifications/{notificationId}/read:
+    patch:
+      operationId: markNotificationRead
+      tags:
+        - Notifications
+      summary: Mark one owned notification as read
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - name: notificationId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-fA-F]{24}$
+      responses:
+        '204':
+          description: Read state confirmed
+        '400':
+          description: Invalid parameter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: CSRF invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Unavailable target
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Invalid submission
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Mutation limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Query or delivery requires retry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/me/notifications/read-all:
+    post:
+      operationId: markNotificationsRead
+      tags:
+        - Notifications
+      summary: Mark notifications created strictly before the supplied cutoff as read
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                cutoff:
+                  type: string
+                  format: date-time
+              required:
+                - cutoff
+      responses:
+        '204':
+          description: Read state confirmed
+        '400':
+          description: Invalid parameter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: CSRF invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Unavailable target
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Invalid submission
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Mutation limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Query or delivery requires retry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
 components:
   schemas:
+    FollowAuthorDTO:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          pattern: ^[0-9a-fA-F]{24}$
+        displayName:
+          type: string
+        avatarUrl:
+          type:
+            - string
+            - 'null'
+      required:
+        - id
+        - displayName
+        - avatarUrl
+    NotificationDTO:
+      type: object
+      additionalProperties: false
+      properties:
+        notificationId:
+          type: string
+          pattern: ^[0-9a-fA-F]{24}$
+        type:
+          enum:
+            - follow
+            - publication
+            - comment
+            - reply
+            - report
+        createdAt:
+          type: string
+          format: date-time
+        readAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        href:
+          type:
+            - string
+            - 'null'
+        outcome:
+          type: string
+          enum: [resolved, rejected]
+      required:
+        - notificationId
+        - type
+        - createdAt
+        - readAt
+        - href
     RegisterRequest:
       type: object
       additionalProperties: false
@@ -4700,6 +6419,13 @@ components:
       type: object
       additionalProperties: false
       properties:
+        version:
+          {
+            type: integer,
+            minimum: 0,
+            maximum: 9007199254740990,
+            description: Expected account status version,
+          }
         status:
           type: string
           enum:
@@ -4827,10 +6553,290 @@ components:
         - preferences
         - avatarAssetId
         - mediaVersion
+    AuditEntry:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          auditId,
+          actorId,
+          targetType,
+          targetId,
+          action,
+          reason,
+          outcome,
+          createdAt,
+          reconciledAt,
+        ]
+      properties:
+        auditId: &auditId { type: string, pattern: '^[a-fA-F0-9]{24}$' }
+        actorId: *auditId
+        targetId: *auditId
+        targetType: { enum: [user, recipe, comment, report, review] }
+        action:
+          {
+            enum:
+              [
+                user_status_change,
+                recipe_moderation,
+                comment_moderation,
+                review_moderation,
+                report_resolution,
+              ],
+          }
+        reason: { type: string }
+        outcome: { enum: [pending, applied, conflict, not_found] }
+        before: &auditState
+          type: object
+          additionalProperties: false
+          properties:
+            status: { type: string }
+            version: { type: integer }
+        after: *auditState
+        createdAt: { type: string, format: date-time }
+        reconciledAt: { type: [string, 'null'], format: date-time }
+    DashboardSummary:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'required':
+          [
+            'generatedAt',
+            'users',
+            'recipes',
+            'reports',
+            'community',
+            'catalog',
+            'audit',
+            'topCategories',
+          ],
+        'properties':
+          {
+            'generatedAt': { 'type': 'string', 'format': 'date-time' },
+            'users':
+              {
+                'type': 'object',
+                'additionalProperties': false,
+                'required': ['total', 'active', 'suspended'],
+                'properties':
+                  {
+                    'total': { 'type': 'integer', 'minimum': 0 },
+                    'active': { 'type': 'integer', 'minimum': 0 },
+                    'suspended': { 'type': 'integer', 'minimum': 0 },
+                  },
+              },
+            'recipes':
+              {
+                'type': 'object',
+                'additionalProperties': false,
+                'required':
+                  [
+                    'total',
+                    'draft',
+                    'published',
+                    'hidden',
+                    'deleted',
+                    'public',
+                  ],
+                'properties':
+                  {
+                    'total': { 'type': 'integer', 'minimum': 0 },
+                    'draft': { 'type': 'integer', 'minimum': 0 },
+                    'published': { 'type': 'integer', 'minimum': 0 },
+                    'hidden': { 'type': 'integer', 'minimum': 0 },
+                    'deleted': { 'type': 'integer', 'minimum': 0 },
+                    'public': { 'type': 'integer', 'minimum': 0 },
+                  },
+              },
+            'reports':
+              {
+                'type': 'object',
+                'additionalProperties': false,
+                'required': ['pending', 'resolved', 'rejected', 'processing'],
+                'properties':
+                  {
+                    'pending': { 'type': 'integer', 'minimum': 0 },
+                    'resolved': { 'type': 'integer', 'minimum': 0 },
+                    'rejected': { 'type': 'integer', 'minimum': 0 },
+                    'processing': { 'type': 'integer', 'minimum': 0 },
+                  },
+              },
+            'community':
+              {
+                'type': 'object',
+                'additionalProperties': false,
+                'required':
+                  [
+                    'visibleComments',
+                    'visibleReviews',
+                    'favorites',
+                    'bookmarks',
+                  ],
+                'properties':
+                  {
+                    'visibleComments': { 'type': 'integer', 'minimum': 0 },
+                    'visibleReviews': { 'type': 'integer', 'minimum': 0 },
+                    'favorites': { 'type': 'integer', 'minimum': 0 },
+                    'bookmarks': { 'type': 'integer', 'minimum': 0 },
+                  },
+              },
+            'catalog':
+              {
+                'type': 'object',
+                'additionalProperties': false,
+                'required': ['categories', 'ingredients'],
+                'properties':
+                  {
+                    'categories':
+                      {
+                        'type': 'object',
+                        'additionalProperties': false,
+                        'required': ['active', 'inactive'],
+                        'properties':
+                          {
+                            'active': { 'type': 'integer', 'minimum': 0 },
+                            'inactive': { 'type': 'integer', 'minimum': 0 },
+                          },
+                      },
+                    'ingredients':
+                      {
+                        'type': 'object',
+                        'additionalProperties': false,
+                        'required': ['active', 'inactive'],
+                        'properties':
+                          {
+                            'active': { 'type': 'integer', 'minimum': 0 },
+                            'inactive': { 'type': 'integer', 'minimum': 0 },
+                          },
+                      },
+                  },
+              },
+            'audit':
+              {
+                'type': 'object',
+                'additionalProperties': false,
+                'required': ['recentDecisions', 'pendingRecovery'],
+                'properties':
+                  {
+                    'recentDecisions': { 'type': 'integer', 'minimum': 0 },
+                    'pendingRecovery': { 'type': 'integer', 'minimum': 0 },
+                  },
+              },
+            'topCategories':
+              {
+                'type': 'array',
+                'maxItems': 20,
+                'items':
+                  {
+                    'type': 'object',
+                    'additionalProperties': false,
+                    'required': ['categoryId', 'name', 'count'],
+                    'properties':
+                      {
+                        'categoryId': { 'type': 'string' },
+                        'name': { 'type': ['string', 'null'] },
+                        'count': { 'type': 'integer', 'minimum': 0 },
+                      },
+                  },
+              },
+          },
+      }
+    DashboardActivity:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'required': ['from', 'to', 'timezone', 'granularity', 'buckets'],
+        'properties':
+          {
+            'from': { 'type': 'string', 'format': 'date-time' },
+            'to': { 'type': 'string', 'format': 'date-time' },
+            'timezone': { 'type': 'string', 'maxLength': 64 },
+            'granularity': { 'enum': ['day', 'week', 'month'] },
+            'buckets':
+              {
+                'type': 'array',
+                'maxItems': 368,
+                'items':
+                  {
+                    'type': 'object',
+                    'additionalProperties': false,
+                    'required':
+                      [
+                        'start',
+                        'registrations',
+                        'publications',
+                        'reportsCreated',
+                        'reportsReviewed',
+                        'decisions',
+                      ],
+                    'properties':
+                      {
+                        'start': { 'type': 'string', 'format': 'date-time' },
+                        'registrations': { 'type': 'integer', 'minimum': 0 },
+                        'publications': { 'type': 'integer', 'minimum': 0 },
+                        'reportsCreated': { 'type': 'integer', 'minimum': 0 },
+                        'reportsReviewed': { 'type': 'integer', 'minimum': 0 },
+                        'decisions': { 'type': 'integer', 'minimum': 0 },
+                      },
+                  },
+              },
+          },
+      }
+    AdminReviewDTO:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          reviewId,
+          recipeId,
+          title,
+          author,
+          createdAt,
+          rating,
+          content,
+          status,
+          version,
+          processing,
+        ]
+      properties:
+        reviewId: *a3
+        recipeId: *a3
+        title: { type: string }
+        author: { type: string }
+        createdAt: { type: string, format: date-time }
+        rating: { type: [integer, 'null'], minimum: 1, maximum: 5 }
+        content: { type: [string, 'null'] }
+        status: { enum: [visible, hidden, deleted] }
+        version: { type: integer, minimum: 0 }
+        processing: { type: boolean }
+    AdminRecipeDTO:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          recipeId,
+          authorId,
+          title,
+          status,
+          publishedAt,
+          moderationStatus,
+          version,
+          processing,
+        ]
+      properties:
+        recipeId: { type: string, pattern: '^[a-f0-9]{24}$' }
+        authorId: { type: string, pattern: '^[a-f0-9]{24}$' }
+        title: { type: [string, 'null'] }
+        status: { enum: [draft, published] }
+        publishedAt: { type: string, format: date-time }
+        moderationStatus: { enum: [normal, hidden] }
+        version: { type: integer, minimum: 0 }
+        processing: { type: boolean }
     AdminUserDTO:
       type: object
       additionalProperties: false
       properties:
+        statusVersion: { type: integer, minimum: 0, readOnly: true }
         id:
           type: string
           pattern: ^[a-fA-F0-9]{24}$
@@ -4995,7 +7001,9 @@ components:
     UpdateCategoryRequest:
       type: object
       additionalProperties: false
+      not: { required: [version], maxProperties: 1 }
       properties:
+        version: { type: integer, minimum: 0, maximum: 9007199254740990 }
         name:
           type: string
           minLength: 1
@@ -5056,7 +7064,9 @@ components:
     UpdateIngredientRequest:
       type: object
       additionalProperties: false
+      not: { required: [version], maxProperties: 1 }
       properties:
+        version: { type: integer, minimum: 0, maximum: 9007199254740990 }
         name:
           type: string
           minLength: 1
@@ -5088,6 +7098,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        version: { type: integer, minimum: 0, maximum: 9007199254740990 }
         id:
           type: string
           pattern: ^[a-fA-F0-9]{24}$
@@ -5136,6 +7147,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        version: { type: integer, minimum: 0, maximum: 9007199254740990 }
         id:
           type: string
           pattern: ^[a-fA-F0-9]{24}$
@@ -5815,6 +7827,9 @@ components:
         status:
           type: string
           enum: [draft, published]
+        ownerModerationFeedback:
+          type: string
+          description: Author-facing preset for a hidden recipe. Internal notes are never returned.
         moderationStatus:
           type: string
           enum:
@@ -5866,6 +7881,8 @@ components:
       type: object
       additionalProperties: false
       properties:
+        ratingSummary:
+          $ref: '#/components/schemas/RatingSummaryDTO'
         interactionSummary:
           $ref: '#/components/schemas/InteractionSummaryDTO'
         recipeId:
@@ -5923,6 +7940,7 @@ components:
             - id
             - displayName
       required:
+        - ratingSummary
         - interactionSummary
         - recipeId
         - slug
@@ -5938,6 +7956,8 @@ components:
       type: object
       additionalProperties: false
       properties:
+        ratingSummary:
+          $ref: '#/components/schemas/RatingSummaryDTO'
         interactionSummary:
           $ref: '#/components/schemas/InteractionSummaryDTO'
         recipeId:
@@ -6119,6 +8139,7 @@ components:
               - durationMinutes
               - imageUrl
       required:
+        - ratingSummary
         - interactionSummary
         - recipeId
         - slug
@@ -6256,6 +8277,27 @@ components:
           enum:
             - normal
             - hidden
+            - deleted
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: NFC/trim plain text. Reject markup, controls and format characters.
+      required:
+        - version
+        - status
+        - reason
+    ReviewModerationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        version: *a7
+        status:
+          type: string
+          enum:
+            - visible
+            - hidden
+            - deleted
         reason:
           type: string
           minLength: 1
@@ -6455,6 +8497,7 @@ components:
             - recipe
             - comment
             - report
+            - review
         status:
           type: string
           enum:
@@ -6463,6 +8506,7 @@ components:
             - visible
             - resolved
             - rejected
+            - deleted
         version: *a7
       required:
         - auditId
@@ -6748,6 +8792,12 @@ components:
               code: INTERNAL_ERROR
               message: Lỗi nội bộ đã sanitize.
             requestId: example-request-id
+    QueryTimeout:
+      description: QUERY_TIMEOUT. Thu hẹp bộ lọc và thử đọc lại.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
     Unavailable:
       description: Readiness hoặc email disabled.
       headers:

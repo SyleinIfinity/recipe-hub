@@ -1,6 +1,15 @@
 import { ingredientDto } from './ingredient.dto.js';
 export function createIngredientController(service) {
   return {
+    async listAdmin(req, res) {
+      const { rows, meta } = await service.listAdmin(
+        req.actor,
+        req.validated.query,
+      );
+      res
+        .set('Cache-Control', 'private, no-store')
+        .json({ success: true, data: rows.map(ingredientDto), meta });
+    },
     async search(req, res) {
       res.json({
         success: true,

@@ -519,3 +519,62 @@ it('concurrent alias updates cannot claim the same lookup key', async () => {
     }),
   ).toBe(1);
 });
+
+it.each(['categories', 'ingredients'])(
+  'admin searches inactive %s with stable totals and fences stale edits',
+  async (kind) => {
+    const term = name('catalog lookup');
+    const one = await create(kind, { name: term + ' b', isActive: false });
+    await create(kind, { name: term + ' a', isActive: false });
+    const endpoint = '/api/v1/admin/' + kind;
+    const params = { q: term, active: 'false', limit: 1 };
+    const first = await admin.get(endpoint).query(params).expect(200);
+    const second = await admin
+      .get(endpoint)
+      .query({ ...params, page: 2 })
+      .expect(200);
+    expect(first.headers['cache-control']).toContain('no-store');
+    expect(first.body.meta.total).toBe(2);
+    expect(first.body.data[0].id).not.toBe(second.body.data[0].id);
+    await user.get(endpoint).expect(403);
+    await request(app).get(endpoint).expect(401);
+    await admin.get(endpoint).query({ active: 'any' }).expect(400);
+    await admin.get(endpoint).query({ extra: true }).expect(400);
+    expect(
+      (await admin.get(endpoint).query({ q: '.*' + term })).body.meta.total,
+    ).toBe(0);
+    const update = (body) =>
+      write(admin, 'patch', '/admin/' + kind + '/' + one.id, body);
+    expect(
+      (await update({ version: one.version, isActive: true })).status,
+    ).toBe(200);
+    expect(
+      (await update({ version: one.version, name: term + ' stale' })).status,
+    ).toBe(409);
+    expect((await update({ version: one.version })).status).toBe(422);
+    expect((await admin.get(endpoint).query(params)).body.meta.total).toBe(1);
+  },
+);
+
+it.each(['categories', 'ingredients'])(
+  'legacy %s without a version allow only one initial CAS',
+  async (kind) => {
+    const row = await create(kind);
+    const model =
+      kind === 'categories'
+        ? catalog.models.Category
+        : catalog.models.Ingredient;
+    await model.updateOne({ _id: row.id }, { $unset: { __v: 1 } });
+    const endpoint = '/admin/' + kind + '/' + row.id;
+    const decisions = await Promise.all(
+      [' first', ' second'].map((suffix) =>
+        write(admin, 'patch', endpoint, {
+          name: row.name + suffix,
+          version: 0,
+        }),
+      ),
+    );
+    expect(decisions.map((res) => res.status).sort()).toEqual([200, 409]);
+    expect((await model.findById(row.id)).__v).toBe(1);
+  },
+);

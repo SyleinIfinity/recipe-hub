@@ -11,6 +11,7 @@ export function createCommentModel(connection) {
       content: { type: String, required: true, maxlength: 1500 },
       status: { type: String, enum: ['visible', 'hidden'], default: 'visible' },
       deletedAt: { type: Date, default: null },
+      notificationDueAt: { type: Date, select: false },
       version: {
         type: Number,
         default: 0,
@@ -35,6 +36,10 @@ export function createCommentModel(connection) {
       strict: 'throw',
       versionKey: false,
     },
+  );
+  schema.index(
+    { notificationDueAt: 1, _id: 1 },
+    { partialFilterExpression: { notificationDueAt: { $type: 'date' } } },
   );
   schema.index({
     recipeId: 1,

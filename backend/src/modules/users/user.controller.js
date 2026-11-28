@@ -51,6 +51,12 @@ export function createUserController(users) {
         meta: result.meta,
       });
     },
+    async audit(req, res) {
+      res.set('Cache-Control', 'no-store').json({
+        success: true,
+        ...(await users.listAudit(req.actor, req.validated.query)),
+      });
+    },
     async changeStatus(req, res) {
       res.json({
         success: true,
@@ -60,6 +66,7 @@ export function createUserController(users) {
             req.validated.params.userId,
             req.validated.body,
             req.requestId,
+            req.validated.headers['idempotency-key'],
           ),
         ),
       });

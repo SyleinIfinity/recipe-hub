@@ -7,8 +7,12 @@ import {
   fireEvent,
   waitFor,
 } from '@testing-library/react';
+import { Reviews } from '../src/features/community/reviews.js';
 import { RecipePost } from '../src/features/community/post.js';
-import { InteractionScope } from '../src/features/community/interactions.js';
+import {
+  InteractionScope,
+  InteractionSession,
+} from '../src/features/community/interactions.js';
 import { CommentSection } from '../src/features/community/comments.js';
 import { invalidateSecurity } from '../src/services/api.js';
 import { listLocation } from '../src/app/library-location.js';
@@ -192,11 +196,21 @@ it('keeps an uncertain comment and uses its original key to confirm the same int
       return reply([], { total: 0, page: 1, limit: 8 });
     }),
   );
-  render(h(CommentSection, { session: actor, recipe }));
-  const field = screen.getByLabelText('Nội dung bình luận');
+  const section = (open) =>
+    h(
+      InteractionSession,
+      { session: actor },
+      open && h(CommentSection, { session: actor, recipe }),
+    );
+  const view = render(section(true));
+  let field = screen.getByLabelText('Nội dung bình luận');
   fireEvent.change(field, { target: { value: 'Xin cảm ơn!' } });
   fireEvent.click(screen.getByRole('button', { name: 'Gửi bình luận' }));
   await screen.findByText(/Chưa xác nhận được lần gửi/);
+  expect(field.value).toBe('Xin cảm ơn!');
+  view.rerender(section(false));
+  view.rerender(section(true));
+  field = screen.getByLabelText('Nội dung bình luận');
   expect(field.value).toBe('Xin cảm ơn!');
   fireEvent.submit(field.closest('form'));
   await waitFor(() => expect(field.value).toBe(''));
@@ -204,4 +218,362 @@ it('keeps an uncertain comment and uses its original key to confirm the same int
   expect(writes[0].headers['Idempotency-Key']).toBe(
     writes[1].headers['Idempotency-Key'],
   );
+});
+
+it('preserves a reply draft and loaded roots when an inserted root shifts offsets', async () => {
+  const actor = account(recipe.author.id);
+  const roots = Array.from({ length: 9 }, (_, i) => ({
+    commentId: String(i + 1).padStart(24, '0'),
+    parentId: null,
+    content: 'Bình luận ' + i,
+    author: recipe.author,
+    version: 1,
+    replyCount: 0,
+  }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url, init) => {
+      if (url.endsWith('/csrf')) return reply({ csrfToken: 'test' });
+      if (init.method === 'POST') {
+        const row = {
+          ...roots[0],
+          commentId: recipe.recipeId,
+          content: 'Mới',
+          recipeId: recipe.recipeId,
+        };
+        roots.unshift(row);
+        return new Response(JSON.stringify({ success: true, data: row }), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      const page = Number(new URL(url, 'http://test').searchParams.get('page'));
+      return reply(roots.slice((page - 1) * 8, page * 8), {
+        page,
+        limit: 8,
+        total: roots.length,
+      });
+    }),
+  );
+  render(h(CommentSection, { recipe, session: actor }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Tải thêm bình luận' }),
+  );
+  await screen.findByText('Bình luận 8');
+  fireEvent.click(screen.getAllByRole('button', { name: 'Trả lời' })[7]);
+  fireEvent.change(screen.getByLabelText('Nội dung phản hồi'), {
+    target: { value: 'Đang viết' },
+  });
+  fireEvent.change(screen.getByLabelText('Nội dung bình luận'), {
+    target: { value: 'Mới' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Gửi bình luận' }));
+  await screen.findByText('Mới');
+  expect(screen.getByLabelText('Nội dung phản hồi').value).toBe('Đang viết');
+  expect(screen.getAllByText('Bình luận 8')).toHaveLength(1);
+});
+
+it('does not expose another session’s reply or root draft', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => reply([], { total: 0 })),
+  );
+  const section = (session) =>
+    h(InteractionSession, { session }, h(CommentSection, { session, recipe }));
+  const view = render(section(account('first')));
+  fireEvent.change(screen.getByLabelText('Nội dung bình luận'), {
+    target: { value: 'Chỉ cho người thứ nhất' },
+  });
+  view.rerender(section(account('second', 2)));
+  await screen.findByText('Chưa có bình luận nào.');
+  expect(screen.getByLabelText('Nội dung bình luận').value).toBe('');
+});
+
+it('keeps an edit draft while a different thread changes and reads conflicts by ID', async () => {
+  const writer = recipe.author;
+  const rows = [1, 2].map((n) => ({
+    commentId: String(n).padStart(24, '0'),
+    recipeId: recipe.recipeId,
+    parentId: null,
+    author: writer,
+    content: 'Ý kiến ' + n,
+    version: 0,
+    replyCount: 0,
+  }));
+  let detailReads = 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url, init) => {
+      if (url.endsWith('/csrf')) return reply({ csrfToken: 'test' });
+      if (init.method === 'PATCH')
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: { code: 'VERSION_CONFLICT' },
+          }),
+          { status: 409, headers: { 'Content-Type': 'application/json' } },
+        );
+      if (init.method === 'POST') {
+        rows[1].replyCount = 1;
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              recipeId: recipe.recipeId,
+              commentId: recipe.author.id,
+              parentId: rows[1].commentId,
+            },
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/comments/' + rows[0].commentId)) {
+        detailReads++;
+        return reply({ ...rows[0], content: 'Mới trên máy chủ', version: 2 });
+      }
+      return url.includes('scope=replies')
+        ? reply([], { total: 0 })
+        : reply(rows, { total: 2 });
+    }),
+  );
+  render(h(CommentSection, { recipe, session: account(writer.id) }));
+  fireEvent.click((await screen.findAllByRole('button', { name: 'Sửa' }))[0]);
+  fireEvent.change(screen.getByLabelText('Nội dung chỉnh sửa'), {
+    target: { value: 'Giữ nội dung này' },
+  });
+  fireEvent.click(screen.getAllByRole('button', { name: 'Trả lời' })[1]);
+  fireEvent.change(screen.getByLabelText('Nội dung phản hồi'), {
+    target: { value: 'Phản hồi riêng' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Gửi phản hồi' }));
+  await screen.findByText('Đã gửi phản hồi.');
+  expect(screen.getByLabelText('Nội dung chỉnh sửa').value).toBe(
+    'Giữ nội dung này',
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+  await screen.findByText('Mới trên máy chủ');
+  expect(detailReads).toBe(1);
+  expect(screen.getByLabelText('Nội dung chỉnh sửa').value).toBe(
+    'Giữ nội dung này',
+  );
+});
+
+it('reconciles two open threads and their loaded reply pages without losing an active edit', async () => {
+  const actor = account(recipe.author.id);
+  const row = (n, parentId = null) => ({
+    commentId: n.toString(16).padStart(24, '0'),
+    recipeId: recipe.recipeId,
+    parentId,
+    content: 'Dòng ' + n,
+    author: recipe.author,
+    version: 0,
+    replyCount: 0,
+  });
+  const roots = [row(1), row(2)];
+  roots.forEach((r) => (r.replyCount = 9));
+  const replies = Object.fromEntries(
+    roots.map((r, i) => [
+      r.commentId,
+      Array.from({ length: 9 }, (_, j) => row(10 + i * 10 + j, r.commentId)),
+    ]),
+  );
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url, init) => {
+      if (url.endsWith('/csrf')) return reply({ csrfToken: 'test' });
+      if (init.method === 'POST') {
+        const added = row(99);
+        roots.unshift(added);
+        return new Response(JSON.stringify({ success: true, data: added }), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      const params = new URL(url, 'http://test').searchParams;
+      const rows = replies[params.get('parentId')] || roots,
+        page = Number(params.get('page'));
+      return reply(rows.slice((page - 1) * 8, page * 8), {
+        total: rows.length,
+        page,
+      });
+    }),
+  );
+  render(
+    h(
+      InteractionSession,
+      { session: actor },
+      h(CommentSection, { session: actor, recipe }),
+    ),
+  );
+  for (const button of await screen.findAllByRole('button', {
+    name: 'Xem 9 phản hồi',
+  }))
+    fireEvent.click(button);
+  await waitFor(() =>
+    expect(
+      screen.getAllByRole('button', { name: 'Tải thêm phản hồi' }),
+    ).toHaveLength(2),
+  );
+  for (const button of screen.getAllByRole('button', {
+    name: 'Tải thêm phản hồi',
+  }))
+    fireEvent.click(button);
+  const last = await screen.findByText('Dòng 28');
+  fireEvent.click(
+    [...last.closest('li').querySelectorAll('button')].find(
+      (b) => b.textContent === 'Sửa',
+    ),
+  );
+  fireEvent.change(screen.getByLabelText('Nội dung chỉnh sửa'), {
+    target: { value: 'Bản sửa ở trang 2' },
+  });
+  fireEvent.change(screen.getByLabelText('Nội dung bình luận'), {
+    target: { value: 'Dòng 99' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Gửi bình luận' }));
+  await screen.findByText('Dòng 99', { selector: 'p' });
+  expect(
+    screen.getAllByRole('button', { name: 'Thu gọn phản hồi', expanded: true }),
+  ).toHaveLength(2);
+  expect(screen.getByText('Dòng 18')).toBeTruthy();
+  expect(screen.getByLabelText('Nội dung chỉnh sửa').value).toBe(
+    'Bản sửa ở trang 2',
+  );
+});
+
+it('keeps one pending reply across close/reopen and ignores its late response after a session change', async () => {
+  const parent = {
+    commentId: recipe.author.id,
+    parentId: null,
+    author: recipe.author,
+    content: 'Gốc',
+    version: 0,
+    replyCount: 0,
+  };
+  let release;
+  const writes = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url, init) => {
+      if (url.endsWith('/csrf')) return reply({ csrfToken: 'test' });
+      if (init.method === 'POST') {
+        writes.push(init);
+        return new Promise((resolve) => {
+          release = resolve;
+        });
+      }
+      return reply([parent], { total: 1 });
+    }),
+  );
+  const section = (session, open) =>
+    h(
+      InteractionSession,
+      { session },
+      open && h(CommentSection, { session, recipe }),
+    );
+  const first = account('first');
+  const view = render(section(first, true));
+  fireEvent.click(await screen.findByRole('button', { name: 'Trả lời' }));
+  const field = screen.getByLabelText('Nội dung phản hồi');
+  fireEvent.change(field, { target: { value: 'Chưa xác nhận' } });
+  fireEvent.submit(field.form);
+  fireEvent.submit(field.form);
+  await waitFor(() => expect(writes).toHaveLength(1));
+  view.rerender(section(first, false));
+  view.rerender(section(first, true));
+  fireEvent.click(await screen.findByRole('button', { name: 'Trả lời' }));
+  expect(screen.getByRole('button', { name: 'Đang gửi…' }).disabled).toBe(true);
+  view.rerender(section(account('second', 2), true));
+  release(
+    new Response(
+      JSON.stringify({
+        success: true,
+        data: {
+          recipeId: recipe.recipeId,
+          commentId: recipe.recipeId,
+          parentId: parent.commentId,
+        },
+      }),
+      { status: 201, headers: { 'Content-Type': 'application/json' } },
+    ),
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Trả lời' }));
+  expect(screen.getByLabelText('Nội dung phản hồi').value).toBe('');
+  expect(screen.queryByText('Đã gửi phản hồi.')).toBeNull();
+  expect(writes).toHaveLength(1);
+});
+
+it('starts a second edit from the confirmed content and version', async () => {
+  const session = account(recipe.author.id);
+  let row = {
+    commentId: recipe.author.id,
+    recipeId: recipe.recipeId,
+    parentId: null,
+    author: recipe.author,
+    content: 'Ban đầu',
+    version: 0,
+    replyCount: 0,
+  };
+  const writes = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url, init) => {
+      if (url.endsWith('/csrf')) return reply({ csrfToken: 'test' });
+      if (init.method === 'PATCH') {
+        const body = JSON.parse(init.body);
+        writes.push(body);
+        row = { ...row, content: body.content, version: row.version + 1 };
+        return reply(row);
+      }
+      return reply([row], { total: 1 });
+    }),
+  );
+  render(
+    h(InteractionSession, { session }, h(CommentSection, { session, recipe })),
+  );
+  for (const content of ['Lần sửa thứ nhất', 'Lần sửa thứ hai']) {
+    fireEvent.click(await screen.findByRole('button', { name: 'Sửa' }));
+    const field = screen.getByLabelText('Nội dung chỉnh sửa');
+    expect(field.value).toBe(row.content);
+    fireEvent.change(field, { target: { value: content } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    await screen.findByText(content, { selector: '.comment-text' });
+  }
+  expect(writes.map((w) => w.version)).toEqual([0, 1]);
+});
+
+it('reads back a review after a lost receipt, retains the draft offline and never resends the PUT', async () => {
+  let stored = { state: 'none' },
+    reads = 0,
+    writes = 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url, options) => {
+      if (url.endsWith('/auth/csrf')) return reply({ csrfToken: 'test' });
+      if (url.includes('/reviews?'))
+        return reply([], { page: 1, total: 0, limit: 5 });
+      if (options.method === 'PUT') {
+        writes++;
+        stored = { state: 'active', ...JSON.parse(options.body) };
+        throw new TypeError('simulated lost receipt');
+      }
+      if (++reads === 2) throw new TypeError('offline');
+      return reply(stored);
+    }),
+  );
+  render(
+    h(Reviews, { recipe, session: account('reader'), unavailable: vi.fn() }),
+  );
+  fireEvent.click(await screen.findByLabelText('4 sao'));
+  const input = screen.getByLabelText('Nhận xét (không bắt buộc)');
+  fireEvent.change(input, { target: { value: 'Vừa miệng.' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu đánh giá' }));
+  const retry = await screen.findByRole('button', {
+    name: 'Kiểm tra trên máy chủ',
+  });
+  expect(input.value).toBe('Vừa miệng.');
+  fireEvent.click(retry);
+  await screen.findByText('Đã lưu đánh giá.');
+  expect(writes).toBe(1);
+  expect(reads).toBe(3);
 });

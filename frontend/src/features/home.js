@@ -6,6 +6,9 @@ import { KitchenScene } from '../components/kitchen/KitchenScene.js';
 import { RecipeGrid } from './recipes.js';
 
 export function Home({ auth, result, onRetry }) {
+  const [featured, setFeatured] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const ranked = useRead(featured ? '/discovery/featured' : null, revision);
   const name =
     auth.status === 'ready' && typeof auth.body?.data?.displayName === 'string'
       ? auth.body.data.displayName
@@ -52,6 +55,30 @@ export function Home({ auth, result, onRetry }) {
         ),
       ),
       h(RecipeGrid, { result, onRetry }),
+    ),
+    h(
+      'section',
+      { className: 'recipe-section' },
+      h(
+        'details',
+        {
+          className: 'featured-discovery',
+          onToggle: (e) => setFeatured(e.currentTarget.open),
+        },
+        h('summary', null, 'Công thức nổi bật'),
+        featured &&
+          h(
+            'p',
+            null,
+            'Tối đa bốn món được thích nhiều nhất trong 40 công thức công khai mới nhất.',
+          ),
+        featured &&
+          h(RecipeGrid, {
+            result: ranked,
+            onRetry: () => setRevision((v) => v + 1),
+            emptyTitle: 'Chưa có lượt thích cho các món mới.',
+          }),
+      ),
     ),
   );
 }

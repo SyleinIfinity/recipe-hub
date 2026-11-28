@@ -151,3 +151,13 @@ Cùng một URL Khám phá giữ bộ lọc, phân trang và chế độ lưới
 Editor trên desktop đặt bản soạn cạnh preview. Trên cửa sổ hẹp, mở preview toàn màn hình bằng nút cạnh thao tác lưu. Hai chế độ Bài viết và Trang chi tiết dùng chung phần trình bày với trang người đọc. Nhãn riêng tư và trạng thái chưa lưu giúp phân biệt bản đang soạn với món đang công khai.
 
 Ở món đang đăng, tác giả soạn nội dung riêng và xác nhận bằng **Cập nhật công thức**. Khu vực ảnh giải thích việc chuyển về nháp trước khi thay ảnh. Khi có lỗi phiên bản, bản trên máy chủ xuất hiện cạnh lựa chọn đối chiếu, còn phần đang soạn vẫn được giữ.
+
+Khi đối chiếu phiên bản, mỗi trường thay đổi hiển thị bản máy chủ và bản đang soạn. Có thể mở giá trị ban đầu và xem trước kết quả lựa chọn. Nguyên liệu và cách làm được chọn theo từng danh sách để giữ thứ tự. **Áp dụng vào bản soạn** đưa kết quả về editor để người dùng kiểm tra trước lần lưu tiếp theo.
+
+Ở trang món, nhóm đánh giá hiển thị điểm và phân phối sao từ cùng tập review. Chọn điểm bằng nhóm radio có nhãn theo số sao. Hàng đợi báo cáo, danh sách tài khoản và nhật ký dùng điều hướng quản trị riêng. Dashboard tách số liệu hiện tại khỏi hoạt động theo kỳ. Thanh định lượng đi kèm số đếm, tiêu đề cột và múi giờ. Catalog quản trị cho phép tìm tên hoặc bí danh, sửa trong dialog và kiểm tra các mục đã vô hiệu hóa. Danh sách công thức quản trị ẩn tiêu đề của bản đã ngừng đăng. Dialog quyết định giữ target và lý do bên cạnh thao tác xác nhận.
+
+Ở khu quản trị, danh sách đánh giá có bộ lọc trạng thái và liên kết đến quyết định trong nhật ký. Hộp xác nhận xóa giải thích tác động đối với tác giả trước khi yêu cầu lý do.
+
+Trên trang món, điều khiển khẩu phần nằm cùng nguyên liệu. Chế độ đọc giữ thời gian nấu gốc và cho phép trở về khẩu phần ban đầu. Trong thư viện của tác giả, thao tác sao chép giải thích việc thêm lại ảnh trước khi mở bản nháp mới.
+
+Hồ sơ tác giả có thao tác theo dõi và hai danh sách mở theo nhu cầu. Feed theo dõi dùng cùng bài viết cộng đồng. Chuông trong header mở hộp thông báo riêng với bộ lọc chưa đọc, thao tác đánh dấu và đường dẫn đến nội dung còn khả dụng.

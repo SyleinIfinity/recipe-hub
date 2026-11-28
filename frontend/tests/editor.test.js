@@ -416,3 +416,100 @@ it('reconciles a lost published update response without sending a second write',
     fetch.mock.calls.filter(([, init]) => init.method === 'PATCH'),
   ).toHaveLength(1);
 });
+
+it('reviews base, local and remote changes before adopting the latest CAS version', async () => {
+  const base = { ...recipe(), title: 'Tên ban đầu' };
+  let remote = base;
+  const writes = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url, init) => {
+      if (url.endsWith('/csrf')) return response({ csrfToken: 'test' });
+      if (url.includes('/me/recipes/')) return response(remote);
+      if (url.includes('/categories')) return response([]);
+      writes.push(JSON.parse(init.body));
+      if (writes.at(-1).version !== remote.version)
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: { code: 'VERSION_CONFLICT' },
+          }),
+          { status: 409, headers: { 'Content-Type': 'application/json' } },
+        );
+      return response({
+        ...remote,
+        ...writes.at(-1),
+        version: remote.version + 1,
+      });
+    }),
+  );
+  render(h(EditorScreen, { recipeId: id, session }));
+  const field = await screen.findByLabelText('Tên công thức');
+  fireEvent.change(field, { target: { value: 'Tên đang soạn' } });
+  remote = {
+    ...base,
+    title: 'Tên từ tab khác',
+    description: 'Mô tả mới từ máy chủ',
+    version: 1,
+  };
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu bản nháp' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Đọc bản máy chủ để đối chiếu' }),
+  );
+  const choice = await screen.findByLabelText('Chọn tên công thức');
+  expect(field.value).toBe('Tên đang soạn');
+  remote = { ...remote, title: 'Thay đổi lần nữa', version: 2 };
+  fireEvent.change(choice, { target: { value: 'local' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Áp dụng vào bản soạn' }));
+  expect(screen.getByLabelText('Mô tả').value).toBe(remote.description);
+  expect(writes).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu bản nháp' }));
+  await waitFor(() => expect(writes).toHaveLength(2));
+  expect(writes[1]).toMatchObject({
+    version: 1,
+    title: 'Tên đang soạn',
+    description: remote.description,
+  });
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Đọc bản máy chủ để đối chiếu' }),
+  );
+  const again = await screen.findByLabelText('Chọn tên công thức');
+  expect(field.value).toBe('Tên đang soạn');
+  expect(again.value).toBe('');
+  expect(writes).toHaveLength(2);
+  fireEvent.change(again, { target: { value: 'local' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Áp dụng vào bản soạn' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu bản nháp' }));
+  await waitFor(() => expect(writes).toHaveLength(3));
+  expect(writes[2]).toMatchObject({ version: 2, title: 'Tên đang soạn' });
+});
+
+it('compares whole ingredient and step groups and does not infer media slot moves', async () => {
+  const { compareRecipe } =
+    await import('../src/features/editor/comparison.js');
+  const base = {
+    ...emptyRecipe(),
+    tags: ['Gừng'],
+    ingredients: [{ name: 'Muối', quantity: 1 }],
+    steps: [
+      { stepId: 'a', instruction: 'Áp chảo', imageAssetId: 'photo' },
+      { stepId: 'b', instruction: 'Dọn món' },
+    ],
+  };
+  const local = {
+    ...base,
+    tags: [' gừng '],
+    ingredients: [],
+    steps: [...base.steps].reverse(),
+  };
+  const remote = { ...base, ingredients: [{ name: 'Muối', quantity: 2 }] };
+  const rows = compareRecipe(base, local, remote);
+  expect(rows.map((row) => row.key)).toEqual(['ingredients', 'steps']);
+  expect(rows[0].suggested).toBe('');
+  expect(rows[1]).toMatchObject({ suggested: 'local', restricted: false });
+  expect(
+    compareRecipe(base, local, { ...remote, steps: [base.steps[1]] }).find(
+      (r) => r.key === 'steps',
+    ),
+  ).toMatchObject({ restricted: true, suggested: '' });
+});

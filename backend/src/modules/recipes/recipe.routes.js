@@ -5,6 +5,7 @@ import {
   recipeImageParams,
 } from './publication.validation.js';
 import { Router } from 'express';
+import { z } from 'zod';
 import { userParams } from '../auth/auth.validation.js';
 import { publicAuthorRecipesQuery } from './search.validation.js';
 import { validate } from '../../middleware/validate.js';
@@ -20,8 +21,25 @@ export function recipeRoutes(
   requireAuth,
   optionalAuth = (_req, _res, next) => next(),
   searchLimit = (_req, _res, next) => next(),
+  writeLimit = (_req, _res, next) => next(),
 ) {
   const router = Router();
+  router.get(
+    '/discovery/featured',
+    searchLimit,
+    validate(z.strictObject({}), 'query'),
+    controller.featured,
+  );
+  router.post(
+    '/recipes/:recipeId/clone',
+    requireAuth,
+    writeLimit,
+    validate(z.strictObject({}), 'query'),
+    validate(recipeParams, 'params'),
+    validate(createKeySchema, 'headers'),
+    validate(transitionSchema),
+    controller.clone,
+  );
   router.post(
     '/recipes',
     requireAuth,

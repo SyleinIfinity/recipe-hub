@@ -143,6 +143,9 @@ export function createPublicationService({
                   status: 'published',
                   slug,
                   publishedAt: row.publishedAt || now(),
+                  ...(!row.publishedAt
+                    ? { notificationDueAt: now(), notificationCursor: null }
+                    : {}),
                   totalMinutes: row.prepMinutes + row.cookMinutes,
                 }
               : { status: 'draft' },
@@ -261,6 +264,7 @@ export function createPublicationService({
       return row;
     },
     list: search.list,
+    featured: search.featured,
     async listByAuthor(userId, query) {
       const user = await User.exists({ _id: userId, status: 'active' });
       if (!user) fail(404, 'USER_NOT_FOUND', 'User not found');

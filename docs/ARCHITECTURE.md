@@ -34,3 +34,7 @@ Trong development, Vite proxy `/api` về backend để trình duyệt dùng cù
 Recipe đã xuất bản là bài viết cộng đồng. Hai collection độc lập ghi nhận lượt thích và món đã lưu. MongoDB lấy trang theo visibility, rồi tính số bình luận và lượt thích cho các ID thuộc trang. Frontend lấy trạng thái cá nhân qua một truy vấn batch.
 
 Editor dựng preview từ state cục bộ bằng hai component trình bày của bài viết và trang món. Khi tác giả cập nhật món đang đăng, service dựng toàn bộ nội dung đề xuất, kiểm tra publication, catalog và media rồi ghi một lần bằng CAS trên Recipe. Các quan hệ theo recipeId và ngày xuất bản đầu tiên được giữ nguyên.
+
+## Phân phối thông báo trên MongoDB standalone
+
+Tiến trình API chạy worker mỗi 5 giây, một lượt tại một thời điểm trong từng process. Worker xử lý tối đa 10 nguồn đến hạn cho mỗi loại, tối đa 40 quan hệ theo dõi cho một lô xuất bản. Publication xét quan hệ được tạo tới thời điểm đăng lần đầu và còn tồn tại khi xử lý. Người dùng và tùy chọn nhận được kiểm tra khi gửi. Reply gửi tới người viết bình luận cha, bình luận gốc gửi tới chủ món. Quyết định báo cáo là thông báo hệ thống riêng cho người gửi. Khi bỏ theo dõi, hệ thống hoàn tất sự kiện của lần theo dõi đó trước khi xóa quan hệ. Retry ghi lại cùng event key. [Worker](../backend/src/modules/network/notification-worker.js)

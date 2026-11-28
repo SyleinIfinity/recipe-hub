@@ -966,3 +966,160 @@ it('SMTP-11/16/19/20 timeout stays generic, logs no secrets and consumes failed-
   for (const secret of [rawToken, 'test-only-placeholder', credentials.email])
     expect(output).not.toContain(secret);
 });
+
+it('reconciles an accepted decision on a legacy account and fences retries across later decisions', async () => {
+  const admin = await loggedIn(),
+    target = await loggedIn();
+  await User.updateOne({ _id: admin.id }, { role: 'admin' });
+  await User.collection.updateOne(
+    { _id: (await User.findById(target.id))._id },
+    { $unset: { statusVersion: 1 } },
+  );
+  const api = '/api/v1/admin/users/' + target.id + '/status';
+  const token = (await admin.client.get('/api/v1/auth/csrf')).body.data
+    .csrfToken;
+  const change = (status, version, key) =>
+    admin.client
+      .patch(api)
+      .set('X-CSRF-Token', token)
+      .set('Idempotency-Key', key)
+      .send({ status, version, reason: 'Kiểm tra đối soát' });
+  const key = randomUUID();
+  const before = (await User.findById(target.id).select('+authVersion'))
+    .authVersion;
+  const finalize = vi
+    .spyOn(identity.models.AuditLog.collection, 'updateOne')
+    .mockRejectedValueOnce(new Error('interrupted'));
+  try {
+    expect((await change('suspended', 0, key)).body.data.statusVersion).toBe(1);
+  } finally {
+    finalize.mockRestore();
+  }
+  const marked = await User.findById(target.id).select(
+    '+statusIntent +authVersion',
+  );
+  expect(marked.statusIntent).toBeTruthy();
+  expect(marked.authVersion).toBe(before + 1);
+  expect((await change('active', 1, randomUUID())).status).toBe(409);
+  const { createStatusDecisions } =
+    await import('../../src/modules/users/status-decision.js');
+  const service = createStatusDecisions(identity.models);
+  await service.reconcile({ limit: 100, dryRun: true });
+  expect(
+    (await identity.models.AuditLog.findById(marked.statusIntent)).outcome,
+  ).toBe('pending');
+  await service.reconcile({ limit: 100, dryRun: false });
+  const receipt = await identity.models.AuditLog.findById(marked.statusIntent);
+  expect(receipt.outcome).toBe('applied');
+  expect(receipt.reconciledAt).toBeTruthy();
+  const replay = await Promise.all([
+    change('suspended', 0, key),
+    change('suspended', 0, key),
+  ]);
+  expect(replay.map((r) => r.status)).toEqual([200, 200]);
+  expect((await change('active', 0, key)).body.error.code).toBe(
+    'IDEMPOTENCY_CONFLICT',
+  );
+  expect(
+    (await change('active', 1, randomUUID())).body.data.statusVersion,
+  ).toBe(2);
+  expect((await change('suspended', 0, key)).status).toBe(409);
+  expect(
+    (await User.findById(target.id).select('+authVersion')).authVersion,
+  ).toBe(before + 2);
+  expect((await target.client.get('/api/v1/auth/me')).status).toBe(401);
+  const log = await admin.client
+    .get('/api/v1/admin/audit-logs')
+    .query({
+      targetId: target.id,
+      actorId: admin.id,
+      outcome: 'applied',
+      page: 1,
+      limit: 1,
+    })
+    .expect(200);
+  expect(log.body.meta.total).toBe(2);
+  expect(log.body.data[0].after.status).toBe('active');
+  expect(JSON.stringify(log.body)).not.toMatch(
+    /operationKey|fingerprint|authVersion|passwordHash|requestId|plan/,
+  );
+  const normal = await loggedIn();
+  expect((await normal.client.get('/api/v1/admin/audit-logs')).status).toBe(
+    403,
+  );
+  expect((await request(app).get('/api/v1/admin/audit-logs')).status).toBe(401);
+  await User.updateOne({ _id: target.id }, { role: 'admin' });
+  expect((await change('suspended', 2, randomUUID())).status).toBe(403);
+});
+it('serializes competing account status decisions and filters literal user search on the server', async () => {
+  const admin = await loggedIn(),
+    target = await registered();
+  await User.updateOne({ _id: admin.id }, { role: 'admin' });
+  const token = (await admin.client.get('/api/v1/auth/csrf')).body.data
+    .csrfToken;
+  const actions = await Promise.all(
+    Array.from({ length: 2 }, () =>
+      admin.client
+        .patch('/api/v1/admin/users/' + target.id + '/status')
+        .set('X-CSRF-Token', token)
+        .set('Idempotency-Key', randomUUID())
+        .send({ status: 'suspended', version: 0, reason: 'Concurrent status' }),
+    ),
+  );
+  expect(actions.map((r) => r.status).sort()).toEqual([200, 409]);
+  const result = await admin.client
+    .get('/api/v1/admin/users')
+    .query({ q: target.credentials.email, role: 'user', status: 'suspended' })
+    .expect(200);
+  expect(result.body.data.map((r) => r.id)).toEqual([target.id]);
+  expect(
+    (await admin.client.get('/api/v1/admin/users').query({ q: '.*' })).body.meta
+      .total,
+  ).toBe(0);
+});
+
+it('leaves an interrupted status intent recoverable without overriding a newer decision', async () => {
+  const admin = await loggedIn(),
+    target = await registered();
+  await User.updateOne({ _id: admin.id }, { role: 'admin' });
+  const csrf = (await admin.client.get('/api/v1/auth/csrf')).body.data
+    .csrfToken;
+  const send = (key, reason) =>
+    admin.client
+      .patch('/api/v1/admin/users/' + target.id + '/status')
+      .set('X-CSRF-Token', csrf)
+      .set('Idempotency-Key', key)
+      .send({ version: 0, status: 'suspended', reason });
+  const interrupted = randomUUID();
+  const original = User.collection.findOneAndUpdate.bind(User.collection);
+  const fault = vi
+    .spyOn(User.collection, 'findOneAndUpdate')
+    .mockImplementation((filter, ...args) => {
+      if (
+        String(filter._id) === target.id &&
+        Object.hasOwn(filter, 'statusIntent')
+      )
+        throw new Error('Interrupted before canonical CAS');
+      return original(filter, ...args);
+    });
+  try {
+    expect((await send(interrupted, 'First decision')).status).toBe(500);
+  } finally {
+    fault.mockRestore();
+  }
+  expect((await User.findById(target.id)).status).toBe('active');
+  expect((await send(randomUUID(), 'Newer decision')).status).toBe(200);
+  const { createStatusDecisions } =
+    await import('../../src/modules/users/status-decision.js');
+  await createStatusDecisions(identity.models).reconcile({
+    limit: 100,
+    dryRun: false,
+  });
+  expect((await send(interrupted, 'First decision')).status).toBe(409);
+  const audit = await identity.models.AuditLog.findOne({
+    targetId: target.id,
+    reason: 'First decision',
+  });
+  expect(audit.outcome).toBe('conflict');
+  expect((await User.findById(target.id)).statusVersion).toBe(1);
+});

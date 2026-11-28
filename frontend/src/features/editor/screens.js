@@ -1,3 +1,4 @@
+import { ConflictReview } from './comparison.js';
 import { RecipePreview } from './preview.js';
 import { MediaPicker } from '../media/MediaPicker.js';
 import { createElement as h, useEffect, useRef, useState } from 'react';
@@ -104,6 +105,7 @@ function RecipeEditor({ initial, session }) {
     [confirmation, setConfirmation] = useState(null),
     [review, setReview] = useState(null);
   const [images, setImages] = useState({});
+  const [coverRevision, resetCover] = useState(0);
   const [fullPreview, setFullPreview] = useState(false);
   function localImage(key, url) {
     setImages((old) => {
@@ -139,7 +141,8 @@ function RecipeEditor({ initial, session }) {
     form = useRef(),
     dirty = useRef(false),
     intent = useRef(null),
-    focusKey = useRef(null);
+    focusKey = useRef(null),
+    lastAction = useRef(null);
   const publicResult = useRead(
     server?.status === 'published' && recipeHref(server)
       ? '/recipes/' + server.slug
@@ -269,6 +272,7 @@ function RecipeEditor({ initial, session }) {
     setFailure(null);
     setReview(null);
     dirty.current = false;
+    resetCover((n) => n + 1);
     intent.current = null;
     announce(message);
   }
@@ -298,6 +302,7 @@ function RecipeEditor({ initial, session }) {
       }
     }
     lock.current = true;
+    lastAction.current = action;
     setState(
       action === 'publish'
         ? 'publishing'
@@ -414,7 +419,8 @@ function RecipeEditor({ initial, session }) {
         focusErrors(details);
       if (
         action === 'save' &&
-        published &&
+        server &&
+        (published || error.mutationOutcomeUncertain) &&
         (error.status === 409 || error.mutationOutcomeUncertain)
       ) {
         await readServer(error.mutationOutcomeUncertain);
@@ -432,10 +438,12 @@ function RecipeEditor({ initial, session }) {
         contextSensitive: true,
       });
       const current = confirmedRecipe(result);
+      if (current.recipeId !== server.recipeId)
+        throw new ApiError(0, 'INVALID_RESPONSE');
       if (!alive.current) return;
       if (
         uncertainUpdate &&
-        current.status === 'published' &&
+        current.status === server.status &&
         current.moderationStatus === 'normal' &&
         current.version === server.version + 1
       ) {
@@ -456,7 +464,10 @@ function RecipeEditor({ initial, session }) {
       }
       setReview(current);
     } catch (e) {
-      if (alive.current) setFailure(e);
+      if (alive.current) {
+        setReview(null);
+        setFailure(e);
+      }
     }
   }
   async function renewSessionProtection() {
@@ -493,7 +504,7 @@ function RecipeEditor({ initial, session }) {
     if (lock.current || !server) return;
     lock.current = true;
     try {
-      await readServer(published && state === 'uncertain');
+      await readServer(lastAction.current === 'save' && state === 'uncertain');
     } finally {
       lock.current = false;
     }
@@ -788,59 +799,30 @@ function RecipeEditor({ initial, session }) {
             ),
       ),
     review &&
-      h(
-        'section',
-        { className: 'editor-review' },
-        h('h2', null, 'Bản trên máy chủ'),
-        h(
-          'p',
-          null,
-          `${review.title || 'Chưa có tên'} · ${review.status === 'draft' ? 'Bản nháp' : 'Đã xuất bản'} · Phiên bản ${review.version}`,
-        ),
-        h(
-          'p',
-          null,
-          'Phần bạn đang viết vẫn ở bên dưới. Nếu dùng bản đã lưu, các thay đổi đó sẽ được thay thế.',
-        ),
-        h(
-          'details',
-          null,
-          h('summary', null, 'Xem dữ liệu máy chủ'),
-          h(
-            'pre',
-            null,
-            JSON.stringify(serializeRecipe(editValues(review)), null, 2),
-          ),
-        ),
-        h(
-          Button,
-          {
-            onClick: () => {
-              if (window.confirm('Bỏ thay đổi cục bộ và dùng bản máy chủ?'))
-                accept(review, 'Đã nạp bản máy chủ.');
-            },
-          },
-          'Dùng bản máy chủ',
-        ),
-        published &&
-          review.status === 'published' &&
-          review.moderationStatus === 'normal' &&
-          review.version === server.version &&
-          h(
-            Button,
-            {
-              onClick: () => {
-                setState('dirty');
-                setFailure(null);
-                setReview(null);
-                announce(
-                  'Đã đối chiếu phiên bản. Bạn có thể kiểm tra và cập nhật lại.',
-                );
-              },
-            },
-            'Tiếp tục với phần đang soạn',
-          ),
-      ),
+      h(ConflictReview, {
+        key: review.recipeId + '/' + review.version,
+        base: server,
+        local: values,
+        remote: review,
+        categories: categories.options,
+        author: session.body?.data,
+        onClose: () => setReview(null),
+        onDiscard: () => {
+          if (window.confirm('Bỏ thay đổi cục bộ và dùng bản máy chủ?'))
+            accept(review, 'Đã nạp bản máy chủ.');
+        },
+        onApply: (proposal, issues) => {
+          resetCover((n) => n + 1);
+          setServer(review);
+          setValues(proposal);
+          setReview(null);
+          setFailure(null);
+          setState('dirty');
+          dirty.current = true;
+          setErrors(issues);
+          announce('Đã đối chiếu. Kiểm tra bản soạn rồi lưu khi sẵn sàng.');
+        },
+      }),
     h(
       'div',
       { className: 'editor-workbench' },
@@ -875,7 +857,7 @@ function RecipeEditor({ initial, session }) {
             input('description', 'Mô tả', {
               maxLength: 2001,
               multiline: true,
-              help: 'Viết một đoạn, tối đa 2.000 ký tự.',
+              help: 'Viết trên một dòng, tối đa 2.000 ký tự.',
             }),
             h(
               'div',
@@ -956,6 +938,7 @@ function RecipeEditor({ initial, session }) {
             published
               ? publishedPhoto('Ảnh bìa', values.coverImageUrl)
               : h(MediaPicker, {
+                  key: coverRevision,
                   label: 'Ảnh bìa',
                   purpose: 'recipe_cover',
                   assetId: values.coverImageAssetId,
@@ -1098,7 +1081,7 @@ function RecipeEditor({ initial, session }) {
                   id: `steps-${r.key}`,
                   maxLength: 2001,
                   multiline: true,
-                  help: 'Viết một đoạn cho mỗi bước. Tách hướng dẫn mới bằng nút Thêm bước nấu.',
+                  help: 'Viết mỗi bước trên một dòng. Để tách hướng dẫn, chọn Thêm bước nấu.',
                 }),
                 h(
                   'details',

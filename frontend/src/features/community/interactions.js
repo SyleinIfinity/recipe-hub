@@ -1,3 +1,4 @@
+import { CommentDrafts, createDraftStore } from './comment-drafts.js';
 import {
   createContext,
   createElement as h,
@@ -32,7 +33,12 @@ function identityKey(session) {
 export function InteractionSession({ session = signedOut, children }) {
   const identity = identityKey(session);
   const owner = useMemo(
-    () => ({ locks: new Set(), listeners: new Set(), active: true }),
+    () => ({
+      drafts: createDraftStore(),
+      locks: new Set(),
+      listeners: new Set(),
+      active: true,
+    }),
     [identity],
   );
   const [busy, setBusy] = useState({ owner, items: {} });
@@ -41,6 +47,7 @@ export function InteractionSession({ session = signedOut, children }) {
     owner.active = true;
     return () => {
       owner.active = false;
+      owner.drafts.clear();
     };
   }, [owner]);
   const subscribe = useCallback(
@@ -90,7 +97,7 @@ export function InteractionSession({ session = signedOut, children }) {
   return h(
     SessionContext.Provider,
     { value: { session, pending, change, subscribe } },
-    children,
+    h(CommentDrafts.Provider, { value: owner.drafts }, children),
   );
 }
 
@@ -116,6 +123,7 @@ function Scope({ recipes, onChanged, onUnavailable, children }) {
       (row) => [row.recipeId, row],
     ),
   );
+  const drafts = useContext(CommentDrafts);
   const callbacks = useRef({});
   useEffect(() => {
     callbacks.current = { recipes, onChanged, onUnavailable };
@@ -152,6 +160,16 @@ function Scope({ recipes, onChanged, onUnavailable, children }) {
       if (readers.current.get(id) === controller) readers.current.delete(id);
     }
   }, []);
+  useEffect(
+    () =>
+      drafts?.onDetachedConfirmation((id) => {
+        const recipe = callbacks.current.recipes.find(
+          (row) => row.recipeId === id,
+        );
+        if (recipe) refresh(recipe);
+      }),
+    [drafts, refresh],
+  );
   useEffect(() => {
     const controllers = readers.current;
     return () => {

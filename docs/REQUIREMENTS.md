@@ -66,7 +66,7 @@ REC-09 có các ID mở rộng từ RTM:
 | SRCH-05 | Phân trang, sắp xếp ổn định, giới hạn kích thước và total nhất quán. |
 | SRCH-06 | Gợi ý món mới hoặc nổi bật, ranking không lộ món ẩn.                 |
 
-**Hiện hành.** API và Explore hỗ trợ SRCH-01 đến SRCH-05. Home có danh sách món mới công khai. Ranking nổi bật hoặc cá nhân hóa thuộc roadmap. Catalog public đọc active. Admin có API ghi danh mục và nguyên liệu. [Catalog integration](../backend/tests/integration/catalog.test.js) · [Search/Favorites integration](../backend/tests/integration/search-favorites.test.js) · [Public UI](../e2e/public-kitchen.spec.js)
+**Hiện hành.** API và Explore hỗ trợ SRCH-01 đến SRCH-05. Home có danh sách món mới công khai. Ranking nổi bật hoặc cá nhân hóa thuộc roadmap. Catalog public đọc active. Admin tìm, tạo, sửa và vô hiệu hóa danh mục/nguyên liệu qua API và giao diện. Giữ nguyên ID khi đổi tên. Các màn hình admin gửi version để phát hiện thao tác sửa từ bản cũ. [Catalog integration](../backend/tests/integration/catalog.test.js) · [Search/Favorites integration](../backend/tests/integration/search-favorites.test.js) · [Public UI](../e2e/public-kitchen.spec.js)
 
 ## Tương tác và quản trị
 
@@ -89,7 +89,7 @@ REC-09 có các ID mở rộng từ RTM:
 | ADM-06 | Admin được cấp quyền đọc audit log, kiểm soát dữ liệu nhạy cảm.                                          |
 | ADM-07 | Admin quản lý dữ liệu nhãn và catalog nguyên liệu, gồm tên chuẩn và alias dùng cho tìm kiếm và shopping. |
 
-**Hiện hành.** Favorites, reviews, comments, reports và moderation có backend. Review DELETE của reviewer dùng tombstone. API kiểm duyệt hiện có cho recipe/comment, chưa có thao tác xóa review của admin riêng. Chưa có dashboard, endpoint đọc audit log, admin UI hoặc UI đánh giá. Cộng đồng đã tích hợp Like/Save, bình luận và trả lời một cấp. ADM-07 có catalog nguyên liệu. Catalog nhãn riêng và shopping vẫn nằm ngoài phạm vi đã triển khai. Saved/Bookmarks là yêu cầu bổ sung về lưu món riêng tư và độc lập Favorites. [Social integration](../backend/tests/integration/social.test.js) · [Quyết định Saved](ROADMAP.md#saved-và-favorites)
+**Hiện hành.** Favorites, reviews, comments, reports và moderation có backend. Review DELETE của reviewer dùng tombstone. Quyết định quản trị có thể ẩn/khôi phục recipe, comment, review và xóa mềm recipe/review. Xóa review qua quản trị chặn tạo lại bằng reviewer PUT. Admin xử lý báo cáo và kiểm duyệt recipe/comment qua hàng đợi. Admin có thể lọc tài khoản, khóa/mở khóa user và đọc nhật ký. Dashboard thống kê tài khoản, món, tương tác, catalog, báo cáo và audit. Có biểu đồ theo kỳ và danh mục. Trang chi tiết có phân phối điểm, danh sách review và form đọc/ghi/xóa đánh giá của người đang đăng nhập. Cộng đồng đã tích hợp Like/Save, bình luận và trả lời một cấp. ADM-07 có catalog nguyên liệu. Catalog nhãn riêng và shopping vẫn nằm ngoài phạm vi đã triển khai. Saved/Bookmarks là yêu cầu bổ sung về lưu món riêng tư và độc lập Favorites. [Social integration](../backend/tests/integration/social.test.js) · [Quyết định Saved](ROADMAP.md#saved-và-favorites)
 
 ## Mở rộng đồ án
 
@@ -135,3 +135,7 @@ Các nhóm dưới đây còn trong phạm vi SRS. Chỉ kích hoạt sau khi c�
 - Đặt khóa chống trùng ở database. Lọc quyền trước khi đếm và phân trang. Quy tắc dị ứng và gợi ý mang tính tham khảo, kể cả khi có dữ liệu người dùng.
 - `DOC-API-01..07` giữ yêu cầu kỹ thuật của RTM cho OpenAPI 3.1, Swagger dev-only, JSON đồng bộ, session/CSRF, đối chiếu operation, bảo mật dữ liệu và kiểm tra drift trong CI. [Hướng dẫn API](API.md) · [Kiểm tra contract](../scripts/openapi-contract.js)
 - Khi báo cáo theo ID, dẫn test source hoặc bằng chứng với tên case và kết quả thực tế. [Kiểm thử](TESTING.md) · [Chỉ mục Test ID lịch sử](archive/README.md)
+
+REC-10 áp dụng tại danh sách nguyên liệu trên trang công thức. REC-11 tạo bản nháp độc lập qua endpoint clone chỉ dành cho tác giả. SRCH-06 dùng ngày đăng đầu tiên cho món mới và lượt thích hợp lệ để chọn món nổi bật trong 40 món gần nhất. [Integration](../backend/tests/integration/social.test.js) · [Hành trình đọc và sao chép](../e2e/community.spec.js)
+
+FOL-01–04 và NOTI-01–05 triển khai qua hồ sơ, feed theo dõi, hộp thông báo và cài đặt tài khoản. [Service và worker](../backend/src/modules/network/) · [Kiểm thử retry, fan-out và quyền sở hữu](../backend/tests/integration/social.test.js) · [Hành trình Firefox](../e2e/community.spec.js)

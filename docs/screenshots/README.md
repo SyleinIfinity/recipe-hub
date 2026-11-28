@@ -1,21 +1,46 @@
 # Ảnh giao diện Recipe Hub
 
-Bộ ảnh đại diện lấy nguyên bản từ lượt kiểm tra Firefox của redesign tại `ded7848`. Viewport desktop là 1440×900, mobile là 390×844. Ảnh dùng tài khoản và công thức synthetic trong MongoDB test qua API Express. Các món trong bộ ảnh chưa có cover. Kiểm chứng ảnh thật nằm ở [Media](../MEDIA.md#phạm-vi-kiểm-chứng).
+## Cộng đồng, thư viện và editor
 
-| Màn hình           | Ảnh đại diện                                                                                                           |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| Trang chủ          | [Desktop](current/home-1440.png)                                                                                       |
-| Khám phá           | [Desktop](current/explore-1440.png) · [Mobile](current/explore-390.png)                                                |
-| Chi tiết công thức | [Desktop](current/detail-1440.png)                                                                                     |
-| Hồ sơ công khai    | [Desktop](current/author-1440.png)                                                                                     |
-| Xác thực           | [Đăng nhập](current/login-1440.png) · [Đăng ký](current/register-1440.png) · [Đăng nhập mobile](current/login-390.png) |
-| Tài khoản          | [Tổng quan](current/account-1440.png) · [Hồ sơ](current/profile-1440.png)                                              |
-| Soạn công thức     | [Bản nháp](current/drafts-1440.png) · [Editor toàn trang](current/editor-1440-full.png)                                |
+Lượt nghiệm thu dùng Firefox 159.0 (Playwright) trên working tree của nhánh `khanh` sau commit `4818b019dee14be62894a752c012e6ef8dc4d3aa`. Hai tài khoản synthetic thao tác qua Express và MongoDB `recipe-hub-test`. Ảnh món là tệp JPEG tham chiếu của bộ seed, đi qua upload, attachment và gateway với transport Cloudinary stub. Phạm vi kiểm chứng dịch vụ thật được ghi trong [Media](../MEDIA.md#phạm-vi-kiểm-chứng).
 
-Đối chiếu cùng viewport 1440×900:
+| Màn hình           | Ảnh                                                                                                      | Nội dung cần kiểm tra                                                            |
+| ------------------ | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Cộng đồng          | [1440×900](current/community-1440.png) · [390×844](current/community-390.png)                            | Bộ lọc, thanh kết quả và bài viết có ảnh                                         |
+| Chi tiết           | [1440×900](current/detail-1440.png)                                                                      | Thông số nấu, nguyên liệu và các bước                                            |
+| Thảo luận          | [1440×900](current/comments-1440.png)                                                                    | Bình luận đã sửa, trả lời một cấp, lượt tương tác                                |
+| Hồ sơ tác giả      | [1440×900](current/author-1440.png)                                                                      | Công thức đã đăng trên hồ sơ công khai                                           |
+| Thư viện           | [Đã đăng](current/library-published-1440.png) · [Đã lưu](current/library-saved-1440.png)                 | Hàng quản lý của tác giả và thẻ món đã lưu của người đọc, cùng viewport 1440×900 |
+| Editor             | [1920×1080](current/editor-live-1920.png) · [Preview toàn màn hình 390×844](current/full-detail-390.png) | Bản soạn, ảnh cục bộ và góc nhìn người đọc                                       |
+| Xung đột phiên bản | [1440×900](current/editor-conflict-1440.png)                                                             | Hai tab cùng sửa tên món, máy chủ có mô tả và nguyên liệu mới                    |
 
-- Đăng nhập [trước](https://github.com/SyleinIfinity/recipe-hub/blob/ded784835c5443f99ba22e393cfa2f20e4050826/docs/screenshots/ui-redesign/before/login-1440.png) · [sau](current/login-1440.png)
-- Khám phá [trước](https://github.com/SyleinIfinity/recipe-hub/blob/ded784835c5443f99ba22e393cfa2f20e4050826/docs/screenshots/ui-redesign/before/explore-1440.png) · [sau](current/explore-1440.png)
-- Toàn bộ cặp trước–sau và các trạng thái nghiệm thu nằm trong [chỉ mục lịch sử](https://github.com/SyleinIfinity/recipe-hub/blob/ded784835c5443f99ba22e393cfa2f20e4050826/docs/screenshots/ui-redesign/README.md).
+[Hành trình Playwright](../../e2e/community.spec.js) còn chụp 1280×800, 768×1024, các tab Bản nháp/Yêu thích và trạng thái loading, empty, error. Ảnh chẩn đoán nằm dưới output của từng test. [Quy tắc lưu bằng chứng](../TESTING.md#bằng-chứng)
 
-Golden của Playwright được lưu [cạnh spec](../../e2e/public-kitchen.spec.js-snapshots/). Ảnh chẩn đoán khi chạy test đi vào `test-results/`. Xem [quy tắc chọn bằng chứng](../TESTING.md#bằng-chứng).
+## Đánh giá công thức
+
+[Đánh giá ở 1440×900](current/rating-1440.png) trong Firefox trên working tree sau `4818b01`. Hai tài khoản synthetic và MongoDB test riêng. Media dùng provider giả. Hành trình tạo, sửa, tải lại và xóa đánh giá nằm trong [community.spec.js](../../e2e/community.spec.js).
+
+## Báo cáo và quản trị
+
+Các ảnh Firefox được chụp trên working tree sau `4818b01`, với API thật, tài khoản synthetic, MongoDB test riêng và media provider giả. Dashboard nhóm số liệu theo thời điểm đọc. Hành trình kiểm duyệt xác nhận kết quả qua tài khoản người đọc và nhật ký quản trị.
+
+| Màn hình            | Bằng chứng                                      |
+| ------------------- | ----------------------------------------------- |
+| Báo cáo công thức   | [Dialog gửi báo cáo](current/report-dialog.png) |
+| Hàng đợi báo cáo    | [1440×900](current/moderation-1440.png)         |
+| Nhật ký quyết định  | [1440×900](current/audit-1440.png)              |
+| Kiểm duyệt đánh giá | [1440×900](current/admin-reviews-1440.png)      |
+| Catalog nguyên liệu | [1440×900](current/catalog-1440.png)            |
+| Dashboard           | [1440×900](current/dashboard-1440.png)          |
+
+[Hành trình kiểm duyệt](../../e2e/social.spec.js) và [hành trình catalog/dashboard](../../e2e/account.spec.js) còn chụp ở 1920, 1280, 768 và 390px.
+
+## Trang chủ, xác thực và tài khoản
+
+Các ảnh sau thuộc lượt Firefox redesign tại `ded7848`, dùng dữ liệu synthetic.
+
+- [Trang chủ](current/home-1440.png)
+- [Đăng nhập](current/login-1440.png) · [Đăng ký](current/register-1440.png) · [Đăng nhập mobile](current/login-390.png)
+- [Tài khoản](current/account-1440.png) · [Chỉnh sửa hồ sơ](current/profile-1440.png)
+
+[Bộ ảnh trước đợt ổn định](https://github.com/SyleinIfinity/recipe-hub/tree/4818b019dee14be62894a752c012e6ef8dc4d3aa/docs/screenshots/current) và [cặp trước–sau của redesign](https://github.com/SyleinIfinity/recipe-hub/blob/ded784835c5443f99ba22e393cfa2f20e4050826/docs/screenshots/ui-redesign/README.md) truy xuất được theo commit. [Golden của Playwright](../../e2e/public-kitchen.spec.js-snapshots/) nằm cạnh spec.

@@ -580,6 +580,16 @@ test('FE04VR long authenticated name/title, loading and text-spacing reflow', as
         sameSite: 'Lax',
       },
     ]);
+    // Other E2E workers also publish recipes. Keep the long-title fixture on
+    // this page while still reading the real sorted API result.
+    await page.route(
+      '**/api/v1/recipes?limit=4&sort=-publishedAt',
+      async (route) => {
+        const url = new URL(route.request().url());
+        url.searchParams.set('category', String(categoryId));
+        await route.continue({ url: url.href });
+      },
+    );
     for (const [width, height] of [
       [1672, 941],
       [390, 844],
@@ -666,6 +676,12 @@ test('FE04VR long authenticated name/title, loading and text-spacing reflow', as
 });
 
 test('FE05 approved FE04-VR visual baseline', async ({ page }) => {
+  // Keep other workers' newly published dishes out of this fixed visual fixture.
+  await page.route('**/api/v1/recipes?limit=4&sort=-publishedAt', (route) => {
+    const url = new URL(route.request().url());
+    url.searchParams.set('category', String(categoryId));
+    return route.continue({ url: url.href });
+  });
   for (const [width, height] of [
     [1672, 941],
     [390, 844],

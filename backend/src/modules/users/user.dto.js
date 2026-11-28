@@ -45,6 +45,7 @@ export function adminUserDto(user) {
     ...publicUserDto(user),
     email: user.email,
     emailVerifiedAt: user.emailVerifiedAt,
+    statusVersion: user.statusVersion ?? 0,
     role: user.role,
     status: user.status,
   };

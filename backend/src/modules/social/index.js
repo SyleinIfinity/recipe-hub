@@ -1,3 +1,6 @@
+import { networkModels } from '../network/network.models.js';
+import { createNetwork } from '../network/network.service.js';
+import { createDashboard } from '../admin/dashboard.js';
 import { createReviewModel } from '../reviews/review.model.js';
 import { createCommentModel } from '../comments/comment.model.js';
 import { createReportModel } from '../reports/report.model.js';
@@ -11,13 +14,19 @@ import { authenticate } from '../../middleware/authenticate.js';
 export async function createSocial({
   connection,
   identity,
+  catalog,
+  Favorite,
+  Bookmark,
   Recipe,
   publication,
 }) {
   const Review = createReviewModel(connection),
     Comment = createCommentModel(connection),
     Report = createReportModel(connection);
+  const { Follow, Notification } = networkModels(connection);
   await Promise.all([
+    Follow.createIndexes(),
+    Notification.createIndexes(),
     Review.createIndexes(),
     Comment.createIndexes(),
     Report.createIndexes(),
@@ -37,10 +46,25 @@ export async function createSocial({
       ...shared,
       AuditLog: identity.models.AuditLog,
     });
-  const services = { reviews, comments, reports, moderation };
+  const dashboard = createDashboard({
+    ...shared,
+    ...catalog.models,
+    Favorite,
+    Bookmark,
+    AuditLog: identity.models.AuditLog,
+  });
+  const network = createNetwork({ ...shared, Follow, Notification, comments });
+  const services = {
+    network,
+    reviews,
+    comments,
+    reports,
+    moderation,
+    dashboard,
+  };
   return {
     ...services,
-    models: { Review, Comment, Report },
+    models: { Review, Comment, Report, Follow, Notification },
     router: socialRoutes(
       createSocialController(services),
       authenticate(identity.sessions, identity.security.sessionCookie),

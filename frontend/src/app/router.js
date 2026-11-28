@@ -1,5 +1,5 @@
 import { listLocation } from './library-location.js';
-import { accountRoutes } from './registry.js';
+import { accountRoutes, adminRoutes, networkRoutes } from './registry.js';
 import { createElement as h, useSyncExternalStore } from 'react';
 
 let navigationAction = 'direct';
@@ -99,7 +99,9 @@ export function useLocation() {
   return { pathname: url.pathname, search: url.search, hash: url.hash };
 }
 export function matchRoute(pathname) {
-  const account = accountRoutes.find((route) => route.pattern === pathname);
+  const account = [...accountRoutes, ...adminRoutes, ...networkRoutes].find(
+    (route) => route.pattern === pathname,
+  );
   if (account) return { page: account.id };
   if (pathname === '/my/recipes') return { page: 'myRecipes' };
   if (pathname === '/my/recipes/new') return { page: 'newRecipe' };

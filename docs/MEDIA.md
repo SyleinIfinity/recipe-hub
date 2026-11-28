@@ -14,7 +14,7 @@ Recipe publish/unpublish đổi quyền qua gateway. Cả draft và published v�
 
 ## Cleanup và reconciliation
 
-- Registry theo dõi `pending_upload → temporary → attached` và `pending_delete → deleted` hoặc `delete_failed`. Temporary chưa Save sẽ hết hạn. Tháo attachment cũ áp grace mặc định 30 ngày. Soft-delete recipe vẫn giữ reference theo policy.
+- Registry theo dõi `pending_upload → temporary → attached` và `pending_delete → deleted` hoặc `delete_failed`. Temporary chưa Save sẽ hết hạn. Tháo attachment cũ áp grace mặc định 30 ngày. Khi chủ sở hữu xóa nháp, hệ thống giữ ảnh để hỗ trợ khôi phục trong hạn. Xóa mềm qua quyết định quản trị tháo ảnh bìa và ảnh từng bước cùng lần CAS đánh dấu xóa. Worker phát hiện asset attached mất reference, kiểm tra cả User và Recipe rồi áp grace. Thao tác admin không gọi provider trực tiếp.
 - Có 20 quota slot mỗi owner. Chỉ trả slot khi provider rejection hoặc deletion được xác nhận. DELETE media kiểm reference User/Recipe, gồm món xóa mềm. `202` xác nhận nhận yêu cầu xử lý. Trạng thái `deleted` xác nhận đã dọn.
 - Worker dùng lease, retry hữu hạn, canonical check, intent và fence. Outcome chưa rõ giữ metadata và slot để đối soát. Fake Map giữa các process không phải bằng chứng ảnh biến mất.
 - Scheduler có thể chạy với fake hoặc Cloudinary authenticated ở non-production khi bật `MEDIA_CLEANUP_ENABLED`. CLI có dry-run mặc định và chặn live/production. [Server wiring](../backend/src/server.js) · [Cleanup worker](../backend/src/modules/media/media-cleanup.js) · [CLI](../backend/scripts/media-cleanup.js)

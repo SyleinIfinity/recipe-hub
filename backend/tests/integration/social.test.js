@@ -170,6 +170,8 @@ afterEach(async () => {
           { authorId: { $in: ids } },
           { userId: { $in: ids } },
           { reporterId: { $in: ids } },
+          { recipientId: { $in: ids } },
+          { followerId: { $in: ids } },
           { recipeId: { $in: fixtureRecipeIds } },
         ],
       },
@@ -177,6 +179,7 @@ afterEach(async () => {
     );
   await identity.models.AuditLog.deleteMany({ actorId: { $in: ids } });
   await recipes.Favorite.deleteMany({ userId: { $in: ids } });
+  await recipes.Bookmark.deleteMany({ userId: { $in: ids } });
   await recipes.Recipe.deleteMany({
     $or: [
       { authorId: { $in: ids } },
@@ -338,6 +341,57 @@ it('REV-01/02/12/14 PUT creates/updates once; live summary and idempotent own de
     ratingCount: 1,
   });
   expect((await review(r)).status).toBe(200);
+});
+it('returns private review states and includes only eligible reviews in every public summary', async () => {
+  const r = await published();
+  const path = `/api/v1/recipes/${r._id}/my-review`;
+  const own = async () => (await get(path, b)).body.data;
+  expect((await get(path)).status).toBe(401);
+  expect((await get(path + '?userId=' + c.actor.user._id, b)).status).toBe(400);
+  const first = await get(path, b);
+  expect(first.headers['cache-control']).toContain('no-store');
+  expect(first.body.data).toEqual({ state: 'none' });
+  await review(r, { rating: 5, content: 'Ngon' });
+  expect(await own()).toEqual({ state: 'active', rating: 5, content: 'Ngon' });
+  expect((await get(path, c)).body.data).toEqual({ state: 'none' });
+  await review(r, { rating: 2 }, c);
+  await recipes.favorites.add(b.actor, String(r._id));
+  await write(b, 'put', `/api/v1/me/bookmarks/${r._id}`);
+  const list = await reviews(r, { limit: 1 });
+  expect(list.body.distribution).toEqual({ 1: 0, 2: 1, 3: 0, 4: 0, 5: 1 });
+  for (const listing of [
+    '/api/v1/recipes?category=' + category._id,
+    '/api/v1/users/' + a.actor.user._id + '/recipes',
+    '/api/v1/me/favorites',
+    '/api/v1/me/bookmarks',
+  ]) {
+    const row = (await b.client.get(listing).expect(200)).body.data.find(
+      (v) => v.recipeId === String(r._id),
+    );
+    expect(row.ratingSummary).toEqual(list.body.summary);
+  }
+  const detail = async () =>
+    (
+      await request(app)
+        .get('/api/v1/recipes/' + r.slug)
+        .expect(200)
+    ).body.data.ratingSummary;
+  expect(await detail()).toEqual({ averageRating: 3.5, ratingCount: 2 });
+  await write(b, 'delete', path);
+  expect(await own()).toEqual({ state: 'deleted' });
+  await recipes.social.models.Review.updateOne(
+    { recipeId: r._id, userId: b.actor.user._id },
+    { $set: { status: 'hidden' } },
+  );
+  expect(await own()).toEqual({ state: 'restricted' });
+  expect(await detail()).toEqual({ averageRating: 2, ratingCount: 1 });
+  await identity.models.User.updateOne(
+    { _id: c.actor.user._id },
+    { $set: { status: 'suspended' } },
+  );
+  expect(await detail()).toEqual({ averageRating: null, ratingCount: 0 });
+  await recipes.publication.unpublish(a.actor, r._id, { version: r.version });
+  expect((await get(path, b)).status).toBe(404);
 });
 it('REV-03/04/15 concurrent PUT unique and concurrent DELETE summary matches DB', async () => {
   const r = await published();
@@ -596,7 +650,7 @@ it.each(['draft', 'hidden', 'deleted', 'suspended'])(
   async (state) => {
     let r = await published();
     await review(r);
-    await newComment(r);
+    const root = (await newComment(r)).body.data;
     await recipes.favorites.add(b.actor, String(r._id));
     if (state === 'suspended')
       await identity.models.User.updateOne(
@@ -609,6 +663,9 @@ it.each(['draft', 'hidden', 'deleted', 'suspended'])(
         { _id: r._id },
         state === 'draft' ? { status: 'draft' } : { deletedAt: new Date() },
       );
+    expect(
+      (await request(app).get('/api/v1/comments/' + root.commentId)).status,
+    ).toBe(404);
     expect((await reviews(r)).status).toBe(404);
     expect((await comments(r)).status).toBe(404);
     expect((await review(r)).status).toBe(404);
@@ -752,9 +809,18 @@ it('MOD-09 concurrent admins exactly one target transition/audit applied', async
 it('COM-05/06/14 MOD-03/04 hide parent suppresses replies; restore cannot undelete', async () => {
   const r = await published(),
     root = (await newComment(r)).body.data;
-  await newComment(r, { content: 'Reply', parentId: root.commentId }, c);
+  const reply = (
+    await newComment(r, { content: 'Reply', parentId: root.commentId }, c)
+  ).body.data;
+  const byId = () => request(app).get('/api/v1/comments/' + reply.commentId);
+  expect((await byId()).body.data).toMatchObject({
+    content: 'Reply',
+    parentId: root.commentId,
+    version: reply.version,
+  });
   const current = await recipes.social.models.Comment.findById(root.commentId);
   expect((await moderate(current, 'hidden', 'comment')).status).toBe(200);
+  expect((await byId()).status).toBe(404);
   expect((await comments(r)).body.meta.total).toBe(0);
   expect(
     (
@@ -1460,6 +1526,64 @@ it('AUD-05 intent creation committed but acknowledgement lost is recovered by sa
   expect((await moderate(r, 'hidden', 'recipe', admin, key)).status).toBe(200);
   expect(await auditRows()).toHaveLength(1);
 });
+it('replays a lost report receipt after resolution without accepting a second report', async () => {
+  const r = await published(),
+    key = randomUUID();
+  const path = '/api/v1/reports',
+    payload = { targetType: 'recipe', targetId: String(r._id), reason: 'spam' };
+  const first = await write(b, 'post', path, payload, key);
+  expect(first.status).toBe(201);
+  const id = first.body.data.reportId;
+  expect(
+    (
+      await write(admin, 'patch', '/api/v1/admin/reports/' + id + '/resolve', {
+        version: 0,
+        action: 'none',
+        resolution: 'rejected',
+        reason: 'Reviewed',
+      })
+    ).status,
+  ).toBe(200);
+  const retried = await write(b, 'post', path, payload, key);
+  expect(retried.body.data).toMatchObject({ reportId: id, status: 'rejected' });
+  expect(
+    (await write(b, 'post', path, { ...payload, reason: 'other' }, key)).body
+      .error.code,
+  ).toBe('IDEMPOTENCY_CONFLICT');
+  expect(
+    await recipes.social.models.Report.countDocuments({ targetId: r._id }),
+  ).toBe(1);
+  expect((await write(c, 'post', path, payload, key)).status).toBe(201);
+});
+it('limits recipe owner feedback to approved public reasons', async () => {
+  const r = await published();
+  const ownerPath = '/api/v1/me/recipes/' + r._id,
+    path = '/api/v1/admin/recipes/' + r._id + '/moderation';
+  await write(admin, 'patch', path, {
+    version: r.version,
+    status: 'hidden',
+    reason: 'Reporter private note',
+  });
+  const hidden = (await a.client.get(ownerPath).expect(200)).body.data;
+  expect(hidden.ownerModerationFeedback).toBe(
+    'Công thức đang bị ẩn theo quyết định kiểm duyệt.',
+  );
+  expect(JSON.stringify(hidden)).not.toContain('Reporter private note');
+  const restored = await write(admin, 'patch', path, {
+    version: hidden.version,
+    status: 'normal',
+    reason: 'Restored',
+  });
+  await write(admin, 'patch', path, {
+    version: restored.body.data.version,
+    status: 'hidden',
+    reason: 'Nội dung vi phạm bản quyền.',
+  });
+  expect(
+    (await a.client.get(ownerPath).expect(200)).body.data
+      .ownerModerationFeedback,
+  ).toBe('Nội dung vi phạm bản quyền.');
+});
 it('RPT-11 explicit rejection records reviewer/audit and never hides or edits target', async () => {
   const r = await published(),
     rep = (await report(r)).body.data,
@@ -1632,4 +1756,651 @@ it('returns a timeout error for a failed summary aggregate', async () => {
   expect(response.status).toBe(503);
   expect(response.body.error.code).toBe('QUERY_TIMEOUT');
   expect(response.body).not.toHaveProperty('data');
+});
+
+it('admin recipe list omits never-public drafts and prevents title/count disclosure after unpublish', async () => {
+  const recipe = await published(),
+    id = recipeId(recipe);
+  const privateTitle = 'Chưa công bố ' + randomUUID();
+  const draft = await recipes.service.create(
+    a.actor,
+    { ...content(), title: privateTitle },
+    randomUUID(),
+  );
+  fixtureRecipeIds.push(draft._id);
+  const endpoint = '/api/v1/admin/recipes';
+  await request(app).get(endpoint).expect(401);
+  await b.client.get(endpoint).expect(403);
+  const list = (params) => admin.client.get(endpoint).query(params).expect(200);
+  const initial = await list({ q: 'Social recipe' });
+  const row = initial.body.data.find((item) => item.recipeId === id);
+  expect(row.title).toBe('Social recipe');
+  expect(Object.keys(row).sort()).toEqual(
+    [
+      'recipeId',
+      'authorId',
+      'title',
+      'publishedAt',
+      'status',
+      'moderationStatus',
+      'version',
+      'processing',
+    ].sort(),
+  );
+  await recipes.Recipe.updateOne(
+    { _id: id },
+    { $set: { status: 'draft', title: privateTitle } },
+  );
+  expect((await list({ q: privateTitle })).body.meta.total).toBe(0);
+  const metadata = await list({ status: 'draft' });
+  expect(metadata.body.data).toContainEqual(
+    expect.objectContaining({ recipeId: id, title: null }),
+  );
+  expect(
+    metadata.body.data.some((item) => item.recipeId === String(draft._id)),
+  ).toBe(false);
+  expect(JSON.stringify(metadata.body)).not.toContain(privateTitle);
+  await admin.client.get(endpoint).query({ status: 'arbitrary' }).expect(400);
+});
+
+it('dashboard counts public interactions and overlapping administrative states from the same fixtures', async () => {
+  const endpoint = '/api/v1/admin/dashboard/summary';
+  await request(app).get(endpoint).expect(401);
+  await b.client.get(endpoint).expect(403);
+  const snapshot = async () =>
+    (await admin.client.get(endpoint).expect(200)).body.data;
+  const original = await snapshot(),
+    recipe = await published();
+  expect((await review(recipe)).status).toBe(201);
+  const comment = await newComment(recipe);
+  expect(comment.status).toBe(201);
+  expect(
+    (
+      await newComment(
+        recipe,
+        { content: 'Trả lời', parentId: comment.body.data.commentId },
+        c,
+      )
+    ).status,
+  ).toBe(201);
+  expect((await report(recipe)).status).toBe(201);
+  const live = await snapshot();
+  expect(live.users.active).toBe(original.users.active);
+  expect(live.recipes.public).toBe(original.recipes.public + 1);
+  expect(live.recipes.published).toBe(original.recipes.published + 1);
+  expect(live.community.visibleComments).toBe(
+    original.community.visibleComments + 2,
+  );
+  expect(live.community.visibleReviews).toBe(
+    original.community.visibleReviews + 1,
+  );
+  expect(live.reports.pending).toBe(original.reports.pending + 1);
+  expect(
+    live.topCategories.find((row) => row.categoryId === String(category._id))
+      .count,
+  ).toBeGreaterThan(0);
+  await moderate(recipe);
+  const hidden = await snapshot();
+  expect(hidden.recipes.hidden).toBe(original.recipes.hidden + 1);
+  expect(hidden.recipes.public).toBe(original.recipes.public);
+  expect(hidden.recipes.published).toBe(live.recipes.published);
+  expect(hidden.community.visibleReviews).toBe(
+    original.community.visibleReviews,
+  );
+  expect(hidden.community.visibleComments).toBe(
+    original.community.visibleComments,
+  );
+  expect(hidden.audit.recentDecisions).toBe(original.audit.recentDecisions + 1);
+});
+
+it('dashboard groups first publication by local Monday and uses an exclusive cutoff', async () => {
+  const first = await published(),
+    second = await published();
+  await recipes.Recipe.updateOne(
+    { _id: recipeId(first) },
+    {
+      $set: { publishedAt: new Date('2020-03-09T04:00:00Z'), status: 'draft' },
+    },
+  );
+  await recipes.Recipe.updateOne(
+    { _id: recipeId(second) },
+    { $set: { publishedAt: new Date('2020-03-10T00:00:00Z') } },
+  );
+  const endpoint = '/api/v1/admin/dashboard/activity';
+  const query = {
+    from: '2020-03-09T04:00:00Z',
+    to: '2020-03-10T00:00:00Z',
+    timezone: 'America/New_York',
+    granularity: 'week',
+  };
+  const response = await admin.client.get(endpoint).query(query).expect(200);
+  expect(response.body.data.buckets).toContainEqual(
+    expect.objectContaining({
+      start: '2020-03-09T04:00:00.000Z',
+      publications: 1,
+    }),
+  );
+  await admin.client
+    .get(endpoint)
+    .query({ ...query, from: query.to })
+    .expect(400);
+  await admin.client
+    .get(endpoint)
+    .query({ ...query, to: '2022-04-01T00:00:00Z' })
+    .expect(400);
+  await admin.client
+    .get(endpoint)
+    .query({ ...query, timezone: 'Mars/Olympus' })
+    .expect(400);
+  await b.client.get(endpoint).query(query).expect(403);
+});
+it('moderates legacy reviews with version fencing, replay and a permanent admin tombstone', async () => {
+  const recipe = await published(),
+    id = recipeId(recipe),
+    { Review } = recipes.social.models;
+  const written = await review(recipe);
+  const reviewId = written.body.data.reviewId;
+  await Review.collection.updateOne(
+    { _id: new mongoose.Types.ObjectId(reviewId) },
+    { $unset: { version: 1, adminDeletedAt: 1, moderationIntent: 1 } },
+  );
+  const endpoint = '/api/v1/admin/reviews/' + reviewId + '/moderation';
+  const decide = (status, version, key = randomUUID(), who = admin) =>
+    write(
+      who,
+      'patch',
+      endpoint,
+      { status, version, reason: 'Kiểm tra nội dung' },
+      key,
+    );
+  const listing = async (status) =>
+    (
+      await admin.client
+        .get('/api/v1/admin/reviews')
+        .query({ status })
+        .expect(200)
+    ).body.data;
+  expect(await listing('visible')).toContainEqual(
+    expect.objectContaining({ reviewId, version: 0, rating: 4 }),
+  );
+  expect((await decide('hidden', 0, randomUUID(), b)).status).toBe(403);
+  expect((await review(recipe, { rating: 5 })).status).toBe(200);
+  expect((await decide('hidden', 0)).status).toBe(409);
+  const key = randomUUID();
+  expect((await decide('hidden', 1, key)).status).toBe(200);
+  expect((await decide('hidden', 1, key)).status).toBe(200);
+  expect((await reviews(recipe)).body.meta.total).toBe(0);
+  expect((await review(recipe)).status).toBe(409);
+  expect((await decide('visible', 2)).status).toBe(200);
+  expect((await reviews(recipe)).body.summary.ratingCount).toBe(1);
+  const deletion = randomUUID();
+  vi.spyOn(identity.models.AuditLog, 'updateOne').mockRejectedValueOnce(
+    new Error('lost audit finalization'),
+  );
+  expect((await decide('deleted', 3, deletion)).status).toBe(503);
+  await recipes.social.moderation.reconcile({ limit: 100 });
+  expect((await decide('deleted', 3, deletion)).status).toBe(200);
+  expect(
+    (await b.client.get('/api/v1/recipes/' + id + '/my-review')).body.data,
+  ).toEqual({ state: 'restricted' });
+  expect((await review(recipe)).status).toBe(409);
+  expect((await decide('visible', 4)).status).toBe(404);
+  expect(await listing('deleted')).toContainEqual(
+    expect.objectContaining({
+      reviewId,
+      content: null,
+      rating: null,
+      version: 4,
+    }),
+  );
+  await moderate(recipe);
+  expect((await listing('deleted')).some((r) => r.reviewId === reviewId)).toBe(
+    false,
+  );
+});
+it('administrative recipe deletion detaches canonical media, survives replay and prevents owner restore', async () => {
+  const sharp = (await import('sharp')).default;
+  const image = await sharp({
+    create: { width: 12, height: 10, channels: 3, background: 'green' },
+  })
+    .png()
+    .toBuffer();
+  const upload = (purpose) =>
+    media.service.uploadImage(
+      a.actor,
+      { buffer: image, mime: 'image/png' },
+      purpose,
+      randomUUID(),
+    );
+  const assets = [];
+  try {
+    assets.push(await upload('recipe_cover'), await upload('recipe_step'));
+    const recipe = await recipes.service.create(
+      a.actor,
+      {
+        ...content(),
+        coverImageAssetId: String(assets[0]._id),
+        steps: [
+          {
+            order: 1,
+            instruction: 'Nấu kỹ trong nồi',
+            imageAssetId: String(assets[1]._id),
+          },
+        ],
+      },
+      randomUUID(),
+    );
+    fixtureRecipeIds.push(recipe._id);
+    expect((await moderate(recipe, 'deleted')).status).toBe(404);
+    const posted = await recipes.publication.publish(a.actor, recipe._id, {
+      version: recipe.version,
+    });
+    await review(posted);
+    await newComment(posted);
+    await write(b, 'put', '/api/v1/me/bookmarks/' + recipe._id, undefined);
+    await write(b, 'put', '/api/v1/me/favorites/' + recipe._id, undefined);
+    const draft = await recipes.publication.unpublish(a.actor, recipe._id, {
+      version: posted.version,
+    });
+    const key = randomUUID();
+    const deleted = await moderate(draft, 'deleted', 'recipe', admin, key);
+    expect(deleted.status).toBe(200);
+    expect(
+      (await moderate(draft, 'deleted', 'recipe', admin, key)).body.data,
+    ).toEqual(deleted.body.data);
+    const stored = await recipes.Recipe.findById(recipe._id);
+    expect(stored.deletedAt).toBeTruthy();
+    expect(stored.coverImageAssetId).toBeNull();
+    expect(stored.steps[0].imageAssetId).toBeNull();
+    await expect(
+      recipes.service.restore(a.actor, recipe._id, stored.version),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(
+      await recipes.Bookmark.countDocuments({ recipeId: recipe._id }),
+    ).toBe(1);
+    expect(
+      await recipes.Favorite.countDocuments({ recipeId: recipe._id }),
+    ).toBe(1);
+    expect(
+      await recipes.social.models.Review.countDocuments({
+        recipeId: recipe._id,
+      }),
+    ).toBe(1);
+    expect(
+      await recipes.social.models.Comment.countDocuments({
+        recipeId: recipe._id,
+      }),
+    ).toBe(1);
+    await expect(
+      recipes.images.authorize(
+        a.actor,
+        String(recipe._id),
+        String(assets[0]._id),
+      ),
+    ).rejects.toMatchObject({ status: 404 });
+    await media.cleanup.runOnce({ limit: 100 });
+    for (const asset of assets) {
+      const row = await media.MediaAsset.findById(asset._id);
+      expect(row.status).toBe('temporary');
+      expect(+row.expiresAt).toBeGreaterThan(Date.now());
+    }
+  } finally {
+    await media.MediaAsset.deleteMany({
+      ownerId: a.actor.user._id,
+      _id: { $in: assets.map((row) => row._id) },
+    });
+  }
+});
+
+it('clones one owned version into an independent draft and replays it even after its source changes', async () => {
+  const source = await published(),
+    id = recipeId(source),
+    v = source.version,
+    key = randomUUID();
+  const clone = (actor, version, keyValue = key) =>
+    write(
+      actor,
+      'post',
+      '/api/v1/recipes/' + id + '/clone',
+      { version },
+      keyValue,
+    );
+  await review(source);
+  await newComment(source);
+  await write(b, 'put', '/api/v1/me/favorites/' + id, undefined);
+  await recipes.Recipe.updateOne(
+    { _id: source._id },
+    {
+      $set: {
+        coverImageAssetId: new mongoose.Types.ObjectId(),
+        'steps.0.imageAssetId': new mongoose.Types.ObjectId(),
+      },
+    },
+  );
+  const endpoint = '/api/v1/recipes/' + id + '/clone';
+  const guest = request.agent(app);
+  const guestToken = (await guest.get('/api/v1/auth/csrf')).body.data.csrfToken;
+  await guest
+    .post(endpoint)
+    .set('X-CSRF-Token', guestToken)
+    .set('Idempotency-Key', key)
+    .send({ version: v })
+    .expect(401);
+  await a.client
+    .post(endpoint)
+    .set('Idempotency-Key', key)
+    .send({ version: v })
+    .expect(403);
+  expect(
+    (
+      await write(a, 'post', endpoint, {
+        version: v,
+        authorId: b.actor.user._id,
+      })
+    ).status,
+  ).toBe(422);
+  expect((await clone(b, v)).status).toBe(404);
+  expect((await clone(a, v - 1, randomUUID())).status).toBe(409);
+  const [first, again] = await Promise.all([clone(a, v), clone(a, v)]);
+  expect(first.status).toBe(201);
+  const draft = first.body.data;
+  fixtureRecipeIds.push(new mongoose.Types.ObjectId(draft.recipeId));
+  expect(again.body.data.recipeId).toBe(draft.recipeId);
+  expect((await clone(a, v + 1, key)).status).toBe(409);
+  expect(draft.recipeId).not.toBe(id);
+  expect(draft).toMatchObject({
+    title: source.title,
+    status: 'draft',
+    slug: null,
+    publishedAt: null,
+    coverImageAssetId: null,
+  });
+  expect(draft.steps[0].stepId).not.toBe(source.steps[0].stepId);
+  expect(draft.steps[0].imageAssetId).toBeNull();
+  const created = await recipes.publication.publish(a.actor, draft.recipeId, {
+    version: draft.version,
+  });
+  expect(created.slug).not.toBe(source.slug);
+  for (const model of [
+    recipes.Favorite,
+    recipes.Bookmark,
+    recipes.social.models.Comment,
+    recipes.social.models.Review,
+  ]) {
+    expect(await model.countDocuments({ recipeId: draft.recipeId })).toBe(0);
+  }
+  await moderate(source);
+  expect((await clone(a, v)).body.data.recipeId).toBe(draft.recipeId);
+  expect((await clone(a, v + 1, randomUUID())).status).toBe(404);
+});
+
+it('ranks public recent recipes by eligible likes and filters hidden recipes and suspended likers', async () => {
+  const source = await published(),
+    id = recipeId(source);
+  const read = async () =>
+    (await request(app).get('/api/v1/discovery/featured').expect(200)).body
+      .data;
+  expect((await read()).map((r) => r.recipeId)).not.toContain(id);
+  for (const actor of [a, b, c, admin, admin2])
+    await write(actor, 'put', '/api/v1/me/favorites/' + id, undefined);
+  expect((await read())[0]).toMatchObject({
+    recipeId: id,
+    interactionSummary: { favoriteCount: 5 },
+  });
+  await identity.models.User.updateOne(
+    { _id: c.actor.user._id },
+    { $set: { status: 'suspended' } },
+  );
+  try {
+    expect((await read())[0].interactionSummary.favoriteCount).toBe(4);
+  } finally {
+    await identity.models.User.updateOne(
+      { _id: c.actor.user._id },
+      { $set: { status: 'active' } },
+    );
+  }
+  await moderate(source);
+  expect((await read()).map((r) => r.recipeId)).not.toContain(id);
+  await request(app).get('/api/v1/discovery/featured?limit=5000').expect(400);
+});
+
+it('follows idempotently, lists active authors and preserves one alert per follow generation on retry', async () => {
+  const { Follow, Notification } = recipes.social.models,
+    net = recipes.social.network;
+  const uid = (who) => String(who.actor.user._id),
+    path = '/api/v1/me/following/' + uid(a);
+  const add = () => write(b, 'put', path),
+    remove = () => write(b, 'delete', path);
+  await request(app).get('/api/v1/me/feed').expect(401);
+  expect((await write(a, 'put', path)).status).toBe(422);
+  expect((await Promise.all([add(), add()])).map((v) => v.status)).toEqual([
+    200, 200,
+  ]);
+  expect(
+    await Follow.countDocuments({
+      followerId: b.actor.user._id,
+      followingId: a.actor.user._id,
+    }),
+  ).toBe(1);
+  expect((await b.client.get(path)).body.data.following).toBe(true);
+  expect(
+    (await request(app).get('/api/v1/users/' + uid(a) + '/follow-summary')).body
+      .data.followers,
+  ).toBe(1);
+  expect(
+    (await b.client.get('/api/v1/me/following?limit=1')).body.data[0],
+  ).toMatchObject({ id: uid(a) });
+  const original = Follow.updateOne.bind(Follow);
+  vi.spyOn(Follow, 'updateOne')
+    .mockImplementationOnce(() => {
+      throw new Error('lost receipt');
+    })
+    .mockImplementation(original);
+  await net.worker.runOnce({ limit: 100 });
+  const pending = await Follow.findOne({ followerId: b.actor.user._id }).select(
+    '+notificationDueAt',
+  );
+  expect(pending.notificationDueAt).toBeTruthy();
+  await Follow.updateOne(
+    { _id: pending._id },
+    { $set: { notificationDueAt: new Date() } },
+  );
+  await net.worker.runOnce({ limit: 100 });
+  expect(
+    await Notification.countDocuments({
+      recipientId: a.actor.user._id,
+      type: 'follow',
+    }),
+  ).toBe(1);
+  const source = await published();
+  await net.worker.runOnce({ limit: 100 });
+  expect(
+    (await b.client.get('/api/v1/me/feed')).body.data.map((r) => r.recipeId),
+  ).toContain(recipeId(source));
+  const notices = (await b.client.get('/api/v1/me/notifications')).body.data;
+  expect(notices).toContainEqual(
+    expect.objectContaining({
+      type: 'publication',
+      href: '/recipes/' + source.slug,
+    }),
+  );
+  expect(
+    (
+      await write(
+        a,
+        'patch',
+        '/api/v1/me/notifications/' + notices[0].notificationId + '/read',
+      )
+    ).status,
+  ).toBe(404);
+  await moderate(source);
+  expect((await b.client.get('/api/v1/me/feed')).body.data).toEqual([]);
+  expect(
+    (await b.client.get('/api/v1/me/notifications')).body.data[0].href,
+  ).toBeNull();
+  expect((await remove()).status).toBe(200);
+  expect((await remove()).status).toBe(200);
+  expect((await add()).status).toBe(200);
+  await net.worker.runOnce({ limit: 100 });
+  expect(
+    await Notification.countDocuments({
+      recipientId: a.actor.user._id,
+      type: 'follow',
+    }),
+  ).toBe(2);
+  await identity.models.User.updateOne(
+    { _id: a.actor.user._id },
+    { $set: { status: 'suspended' } },
+  );
+  expect((await add()).status).toBe(404);
+  expect((await remove()).status).toBe(200);
+});
+it('delivers comments, replies and private report decisions, respects settings and read-all cutoff', async () => {
+  const { Notification } = recipes.social.models,
+    worker = recipes.social.network.worker;
+  const recipe = await published(),
+    root = await newComment(recipe);
+  await newComment(
+    recipe,
+    { content: 'Trả lời', parentId: root.body.data.commentId },
+    a,
+  );
+  const complaint = await report(recipe);
+  expect((await resolve(complaint.body.data)).status).toBe(200);
+  await worker.runOnce({ limit: 100 });
+  const inbox = async (who) =>
+    (await who.client.get('/api/v1/me/notifications')).body;
+  const owner = await inbox(a),
+    reader = await inbox(b);
+  expect(owner.data.map((r) => r.type)).toEqual(['comment']);
+  expect(reader.data.map((r) => r.type).sort()).toEqual(['reply', 'report']);
+  expect(reader.data.find((r) => r.type === 'report')).toEqual(
+    expect.objectContaining({ href: null, outcome: 'resolved' }),
+  );
+  expect(JSON.stringify(reader)).not.toContain(String(admin.actor.user._id));
+  const endpoint = '/api/v1/me/notifications';
+  expect(
+    (await b.client.get(endpoint + '/unread-count')).body.data.unreadCount,
+  ).toBe(2);
+  await write(
+    b,
+    'patch',
+    endpoint + '/' + reader.data[0].notificationId + '/read',
+  );
+  expect(
+    (await b.client.get(endpoint + '/unread-count')).body.data.unreadCount,
+  ).toBe(1);
+  await newComment(
+    recipe,
+    { content: 'Une autre réponse', parentId: root.body.data.commentId },
+    c,
+  );
+  await worker.runOnce({ limit: 100 });
+  expect(
+    (
+      await write(b, 'post', endpoint + '/read-all', {
+        cutoff: reader.meta.cutoff,
+      })
+    ).status,
+  ).toBe(204);
+  expect(
+    (await b.client.get(endpoint + '/unread-count')).body.data.unreadCount,
+  ).toBe(1);
+  expect(
+    (await a.client.get(endpoint + '/unread-count')).body.data.unreadCount,
+  ).toBe(1);
+  await identity.models.User.updateOne(
+    { _id: b.actor.user._id },
+    { $set: { 'preferences.notificationSettings.comments': false } },
+  );
+  try {
+    await newComment(
+      recipe,
+      { content: 'Khác', parentId: root.body.data.commentId },
+      a,
+    );
+    await worker.runOnce({ limit: 100 });
+    expect(
+      await Notification.countDocuments({
+        recipientId: b.actor.user._id,
+        type: 'reply',
+      }),
+    ).toBe(2);
+  } finally {
+    await identity.models.User.updateOne(
+      { _id: b.actor.user._id },
+      { $set: { 'preferences.notificationSettings.comments': true } },
+    );
+  }
+});
+
+it('resumes first-publication notifications past one fan-out batch and excludes opt-outs and later follows', async () => {
+  const { Follow, Notification } = recipes.social.models,
+    worker = recipes.social.network.worker,
+    User = identity.models.User;
+  const group = Array.from({ length: 44 }, (_, i) => ({
+    _id: new mongoose.Types.ObjectId(),
+    email: prefix + '-fan-' + i + '@example.test',
+    displayName: 'Cook ' + i,
+    status: 'active',
+    passwordHash: 'test-only',
+    preferences: { notificationSettings: { recipes: i !== 40 } },
+  }));
+  try {
+    await User.collection.insertMany(group);
+    await Follow.insertMany(
+      group
+        .slice(0, 43)
+        .map((u) => ({
+          followerId: u._id,
+          followingId: a.actor.user._id,
+          createdAt: new Date(Date.now() - 10000),
+          notificationDueAt: null,
+        })),
+    );
+    const recipe = await published();
+    await Follow.create({
+      followerId: group[43]._id,
+      followingId: a.actor.user._id,
+      createdAt: new Date(+recipe.publishedAt + 100),
+      notificationDueAt: null,
+    });
+    const filter = { type: 'publication', targetId: recipe._id };
+    const write = recipes.Recipe.updateOne.bind(recipes.Recipe);
+    vi.spyOn(recipes.Recipe, 'updateOne')
+      .mockImplementationOnce(() => {
+        throw new Error('cursor lost after delivery');
+      })
+      .mockImplementation(write);
+    expect((await worker.runOnce({ limit: 100 })).failed).toBeGreaterThan(0);
+    await recipes.Recipe.updateOne(
+      { _id: recipe._id },
+      { $set: { notificationDueAt: new Date() } },
+    );
+    await Promise.all([
+      worker.runOnce({ limit: 100 }),
+      worker.runOnce({ limit: 100 }),
+    ]);
+    await worker.runOnce({ limit: 100 });
+    expect(await Notification.countDocuments(filter)).toBe(42);
+    expect(
+      await Notification.exists({
+        ...filter,
+        recipientId: { $in: [group[40]._id, group[43]._id] },
+      }),
+    ).toBeNull();
+    const draft = await recipes.publication.unpublish(a.actor, recipe._id, {
+      version: recipe.version,
+    });
+    await recipes.publication.publish(a.actor, recipe._id, {
+      version: draft.version,
+    });
+    await worker.runOnce({ limit: 100 });
+    expect(await Notification.countDocuments(filter)).toBe(42);
+  } finally {
+    const disposable = group.map((u) => u._id);
+    await Follow.deleteMany({ followerId: { $in: disposable } });
+    await Notification.deleteMany({ recipientId: { $in: disposable } });
+    await User.deleteMany({ _id: { $in: disposable } });
+  }
 });

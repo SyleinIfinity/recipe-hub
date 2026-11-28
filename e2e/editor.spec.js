@@ -568,22 +568,10 @@ test('ED-E09 uncertain save reconciles without auto replay; rate-limit and422 fe
     .fill('Máy chủ đã lưu nhưng mất phản hồi');
   await page.getByRole('button', { name: 'Lưu bản nháp', exact: true }).click();
   await expect(
-    page.getByRole('button', {
-      name: 'Đọc bản máy chủ để đối chiếu',
+    page.getByText('Đã đối chiếu. Nội dung đang soạn đã có trên máy chủ.', {
       exact: true,
     }),
   ).toBeVisible();
-  expect(writes).toBe(1);
-  await page
-    .getByRole('button', { name: 'Đọc bản máy chủ để đối chiếu', exact: true })
-    .click();
-  await expect(
-    page.getByRole('heading', { name: 'Bản trên máy chủ', exact: true }),
-  ).toBeVisible();
-  page.once('dialog', (d) => d.accept());
-  await page
-    .getByRole('button', { name: 'Dùng bản máy chủ', exact: true })
-    .click();
   await expect(page.getByLabel('Tên công thức', { exact: true })).toHaveValue(
     'Máy chủ đã lưu nhưng mất phản hồi',
   );

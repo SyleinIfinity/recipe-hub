@@ -1,3 +1,4 @@
+import { adminCatalogQuery } from '../../shared/catalog-admin.js';
 import { Router } from 'express';
 import { authorize } from '../../middleware/authenticate.js';
 import { validate } from '../../middleware/validate.js';
@@ -10,6 +11,13 @@ import {
 export function categoryRoutes(controller, authenticate) {
   const router = Router();
   router.get('/categories', validate(categoryQuery, 'query'), controller.list);
+  router.get(
+    '/admin/categories',
+    authenticate,
+    authorize('admin'),
+    validate(adminCatalogQuery, 'query'),
+    controller.listAdmin,
+  );
   router.post(
     '/admin/categories',
     authenticate,

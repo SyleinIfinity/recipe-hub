@@ -1,0 +1,124 @@
+.recipe-reviews {
+  max-width: 780px;
+  margin: var(--rh-spacing-8) auto;
+  padding-block: var(--rh-spacing-6);
+  border-block: 1px solid var(--rh-color-border-subtle);
+  overflow-wrap: anywhere;
+}
+.recipe-reviews h2 {
+  margin: 0 0 1rem;
+}
+.review-overview {
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 4vw, 4rem);
+  flex-wrap: wrap;
+}
+.review-overview strong {
+  font-size: 1.5rem;
+}
+.review-overview p {
+  margin: 0.25rem 0;
+}
+.review-distribution,
+.review-list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.review-distribution {
+  width: min(100%, 19rem);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+.review-distribution li {
+  display: grid;
+  grid-template-columns: 3rem minmax(3rem, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+}
+.review-distribution meter {
+  width: 100%;
+  accent-color: var(--rh-color-action-primary);
+}
+.review-form {
+  margin-block: 1.5rem;
+}
+.review-form fieldset {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.review-form legend {
+  font-weight: 700;
+  padding: 0;
+}
+.review-stars,
+.review-buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.review-buttons {
+  gap: 1rem;
+}
+.review-stars label {
+  position: relative;
+  cursor: pointer;
+}
+.review-stars span {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  font-size: 1.7rem;
+  color: var(--rh-color-action-primary);
+}
+.review-stars input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.review-stars input:focus-visible + span {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+.review-stars input:checked + span {
+  border-bottom: 2px solid currentColor;
+}
+.review-form input[type='text'] {
+  display: block;
+  width: 100%;
+  margin-top: 0.4rem;
+}
+.review-list {
+  margin-top: 1.5rem;
+}
+.review-list li {
+  padding: 1rem 0;
+  border-top: 1px solid var(--rh-color-border-subtle);
+}
+.review-list p {
+  margin: 0.4rem 0 0;
+}
+.review-score {
+  color: var(--rh-color-action-primary);
+  font-variant-numeric: tabular-nums;
+}
+.review-list .review-score {
+  margin-inline-start: 1rem;
+}
+
+.review-distribution meter::-moz-meter-bar {
+  background: var(--rh-color-action-primary);
+}
+.review-distribution meter::-webkit-meter-optimum-value {
+  background: var(--rh-color-action-primary);
+}

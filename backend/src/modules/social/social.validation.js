@@ -55,13 +55,29 @@ export const reportQuery = z.strictObject({
   status: z.enum(['pending', 'resolved', 'rejected']).default('pending'),
   sort: z.enum(['createdAt', '-createdAt']).default('-createdAt'),
 });
+export const adminRecipesQuery = z.strictObject({
+  ...paginationFields,
+  status: z.enum(['published', 'draft']).optional(),
+  moderationStatus: z.enum(['normal', 'hidden']).optional(),
+  q: plainText(100).optional(),
+});
 export const recipeParams = z.strictObject({ recipeId: socialId });
 export const commentParams = z.strictObject({ commentId: socialId });
 export const reportParams = z.strictObject({ reportId: socialId });
 export const recipeModerationBody = z.strictObject({
   version,
-  status: z.enum(['normal', 'hidden']),
+  status: z.enum(['normal', 'hidden', 'deleted']),
   reason: plainText(500),
+});
+export const reviewModerationBody = z.strictObject({
+  version,
+  status: z.enum(['visible', 'hidden', 'deleted']),
+  reason: plainText(500),
+});
+export const reviewParams = z.strictObject({ reviewId: socialId });
+export const adminReviewQuery = z.strictObject({
+  ...paginationFields,
+  status: z.enum(['visible', 'hidden', 'deleted']).optional(),
 });
 export const commentModerationBody = z.strictObject({
   version,

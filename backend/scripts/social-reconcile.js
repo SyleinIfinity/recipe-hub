@@ -1,3 +1,5 @@
+import { createReviewModel } from '../src/modules/reviews/review.model.js';
+import { createStatusDecisions } from '../src/modules/users/status-decision.js';
 import { parseArgs } from 'node:util';
 import { parseEnv } from '../src/config/env.js';
 import { createDatabase } from '../src/config/database.js';
@@ -25,17 +27,22 @@ try {
     User: createUserModel(db.connection),
     Recipe: createRecipeModel(db.connection),
     Comment: createCommentModel(db.connection),
+    Review: createReviewModel(db.connection),
     Report: createReportModel(db.connection),
   };
   const options = { limit, dryRun: !values.apply };
   const result = {
+    userStatus: await createStatusDecisions(shared).reconcile(options),
     moderation: await createModerationService(shared).reconcile(options),
     comments: await createCommentService(shared).reconcile(options),
   };
   console.log(JSON.stringify(result));
   if (
     values.apply &&
-    result.moderation.uncertain + result.comments.uncertain > 0
+    result.userStatus.uncertain +
+      result.moderation.uncertain +
+      result.comments.uncertain >
+      0
   )
     process.exitCode = 2;
 } catch {

@@ -1,11 +1,33 @@
+import {
+  checkCatalogVersion,
+  listAdminCatalog,
+} from '../../shared/catalog-admin.js';
 import { AppError } from '../../shared/errors.js';
 import {
   requireCatalogAdmin,
   catalogWriteError,
 } from '../../shared/catalog-policy.js';
-import { categorySlug } from '../../shared/catalog-normalization.js';
+import {
+  categorySlug,
+  escapeRegex,
+} from '../../shared/catalog-normalization.js';
 export function createCategoryService(Category) {
   return {
+    listAdmin(actor, query) {
+      const prefix = '^' + escapeRegex(query.q);
+      const search = query.q
+        ? {
+            $or: [
+              { name: { $regex: prefix, $options: 'i' } },
+              { slug: { $regex: prefix } },
+            ],
+          }
+        : {};
+      return listAdminCatalog(actor, Category, query, search, {
+        sortOrder: 1,
+        _id: 1,
+      });
+    },
     listActiveCategories: ({ page, limit }) =>
       Category.find({ isActive: true })
         .sort({ sortOrder: 1, _id: 1 })
@@ -32,6 +54,7 @@ export function createCategoryService(Category) {
       const category = await Category.findById(categoryId);
       if (!category)
         throw new AppError(404, 'CATEGORY_NOT_FOUND', 'Category not found');
+      checkCatalogVersion(category, input.version);
       for (const key of [
         'name',
         'slug',

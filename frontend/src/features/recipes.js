@@ -1,11 +1,15 @@
 import { RecipePagination } from '../components/ui/RecipePagination.js';
 import { listLocation } from '../app/library-location.js';
+import { ReportAction } from './community/report.js';
+import { RatingLabel, Reviews } from './community/reviews.js';
 import { CommentSection } from './community/comments.js';
 import {
   InteractionScope,
   RecipeActions,
   useInteractionRefresh,
 } from './community/interactions.js';
+import { FollowProfile } from './community/network.js';
+import { scaleQuantity, validServings } from '../../../shared/servings.js';
 import { createElement as h, useState } from 'react';
 import { Link } from '../app/router.js';
 import { useRead, recipeHref, profileHref } from '../services/api.js';
@@ -17,6 +21,9 @@ import {
   ErrorState,
 } from '../components/ui/primitives.js';
 
+const scaledDisplay = new Intl.NumberFormat('vi-VN', {
+  maximumSignificantDigits: 4,
+});
 export const difficulties = { easy: 'Dễ', medium: 'Vừa', hard: 'Khó' };
 export function RecipeCard({ recipe }) {
   const href = recipeHref(recipe);
@@ -31,6 +38,7 @@ export function RecipeCard({ recipe }) {
       h(
         'div',
         { className: 'recipe-meta' },
+        h(RatingLabel, { summary: recipe.ratingSummary }),
         Number.isFinite(recipe.totalMinutes) &&
           h(
             'span',
@@ -140,12 +148,32 @@ export function RecipeDetail({ slug, session }) {
   return h(
     InteractionScope,
     { session, recipes: [r], onUnavailable: () => setReload((n) => n + 1) },
-    h(DetailReader, { recipe: r, category, session }),
+    h(DetailReader, {
+      key: r.recipeId,
+      recipe: r,
+      category,
+      session,
+      unavailable: () => setReload((v) => v + 1),
+    }),
   );
 }
 
-function DetailReader({ recipe, category, session }) {
+function DetailReader({ recipe, category, session, unavailable }) {
   const refresh = useInteractionRefresh();
+  const [servings, setServings] = useState(recipe.servings);
+  const scaleEnabled = validServings(recipe.servings);
+  const target =
+    scaleEnabled && validServings(servings) ? servings : recipe.servings;
+  const scaled = scaleEnabled && target !== recipe.servings;
+  const presentation = scaled
+    ? {
+        ...recipe,
+        ingredients: recipe.ingredients.map((item) => ({
+          ...item,
+          quantity: scaleQuantity(item.quantity, recipe.servings, target),
+        })),
+      }
+    : recipe;
   const [commentsOpen, setCommentsOpen] = useState(true);
   const owner =
     session?.status === 'authenticated' &&
@@ -154,7 +182,55 @@ function DetailReader({ recipe, category, session }) {
     'div',
     { className: 'recipe-reader' },
     h(RecipeContent, {
-      recipe,
+      recipe: presentation,
+      scaled,
+      servingsControl:
+        scaleEnabled &&
+        h(
+          'fieldset',
+          { className: 'servings-control' },
+          h('legend', null, 'Điều chỉnh khẩu phần'),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'button button-secondary',
+              'aria-label': 'Giảm khẩu phần',
+              disabled: target <= 1,
+              onClick: () => setServings(target - 1),
+            },
+            '−',
+          ),
+          h('output', { 'aria-live': 'polite' }, target + ' người'),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'button button-secondary',
+              'aria-label': 'Tăng khẩu phần',
+              disabled: target >= 100,
+              onClick: () => setServings(target + 1),
+            },
+            '+',
+          ),
+          scaled &&
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'button button-secondary',
+                onClick: () => setServings(recipe.servings),
+              },
+              'Về ' + recipe.servings + ' người',
+            ),
+          scaled &&
+            recipe.ingredients.some((x) => x.quantity == null) &&
+            h(
+              'small',
+              null,
+              'Nguyên liệu ghi bằng chữ giữ nguyên theo công thức gốc.',
+            ),
+        ),
       categoryName: category?.name,
       navigation: h(
         'div',
@@ -165,6 +241,12 @@ function DetailReader({ recipe, category, session }) {
           h(Icon, { name: 'back', size: 17 }),
           'Cộng đồng',
         ),
+        !owner &&
+          h(ReportAction, {
+            targetType: 'recipe',
+            targetId: recipe.recipeId,
+            session,
+          }),
         owner &&
           h(
             Link,
@@ -191,6 +273,17 @@ function DetailReader({ recipe, category, session }) {
           onChanged: () => refresh(recipe),
         }),
     ),
+    h(Reviews, {
+      key: [
+        recipe.recipeId,
+        session?.status,
+        session?.revision,
+        session?.body?.data?.id,
+      ].join('/'),
+      recipe,
+      session,
+      unavailable,
+    }),
   );
 }
 
@@ -199,6 +292,8 @@ export function RecipeContent({
   categoryName,
   navigation,
   preview = false,
+  servingsControl,
+  scaled = false,
   renderImage,
 }) {
   const authorHref = !preview && profileHref(r.author);
@@ -267,6 +362,7 @@ export function RecipeContent({
       'section',
       { className: 'ingredients' },
       h(preview ? 'h4' : 'h2', null, 'Nguyên liệu'),
+      servingsControl,
       preview && !r.ingredients.length && h('p', null, 'Chưa có nguyên liệu.'),
       h(
         'ul',
@@ -282,9 +378,22 @@ export function RecipeContent({
                 'strong',
                 null,
                 v.quantity != null
-                  ? [v.quantity, v.unit].filter((x) => x != null).join(' ')
+                  ? [
+                      scaled ? scaledDisplay.format(v.quantity) : v.quantity,
+                      v.unit,
+                    ]
+                      .filter((x) => x != null)
+                      .join(' ')
                   : v.quantityText || '',
               ),
+              scaled &&
+                v.quantity != null &&
+                v.quantityText &&
+                h(
+                  'small',
+                  null,
+                  'Lượng ghi trong công thức gốc: ' + v.quantityText,
+                ),
               v.note && h('small', null, v.note),
             ),
           ),
@@ -315,7 +424,7 @@ export function RecipeContent({
     ),
   );
 }
-export function PublicProfile({ userId, search }) {
+export function PublicProfile({ userId, search, session }) {
   const [reload, setReload] = useState(0);
   const result = useRead('/users/' + userId, reload);
   if (result.status === 'loading')
@@ -379,6 +488,11 @@ export function PublicProfile({ userId, search }) {
         h('h2', null, 'Giới thiệu'),
         h('p', null, user.bio),
       ),
+    h(FollowProfile, {
+      key: userId + String(session?.revision),
+      userId,
+      session,
+    }),
     h(AuthorRecipes, { userId, search }),
   );
 }

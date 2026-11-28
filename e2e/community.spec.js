@@ -8,7 +8,7 @@ const sizes = [
   [1280, 800],
   [1440, 900],
   [1920, 1080],
-  [768, 900],
+  [768, 1024],
   [390, 844],
 ];
 const name = 'Gà chiên Karaage với gừng tươi';
@@ -40,6 +40,12 @@ test.afterAll(async () => {
       await kitchen.identity.models.User.find({ email: { $in: emails } })
     ).map((u) => u._id);
     await Promise.all([
+      kitchen.recipes.social.models.Follow.deleteMany({
+        followerId: { $in: ids },
+      }),
+      kitchen.recipes.social.models.Notification.deleteMany({
+        recipientId: { $in: ids },
+      }),
       kitchen.recipes.Favorite.deleteMany({ userId: { $in: ids } }),
       kitchen.recipes.Bookmark.deleteMany({ userId: { $in: ids } }),
       kitchen.db.connection.models.Comment.deleteMany({
@@ -79,6 +85,10 @@ async function capture(page, screen, widths = sizes) {
   for (const [width, height] of widths) {
     await page.setViewportSize({ width, height });
     await page.evaluate(() => document.fonts.ready);
+    if (screen === 'rating')
+      await page
+        .locator('.recipe-reviews')
+        .evaluate((el) => el.scrollIntoView({ block: 'start' }));
     if (screen === 'comments')
       await page
         .locator('.comment-section')
@@ -270,6 +280,13 @@ async function verifyPublishedEditing(page, reader, id, href, author) {
     await expect(
       second.getByRole('heading', { name: 'Bản trên máy chủ' }),
     ).toBeVisible();
+    await second.setViewportSize({ width: 1440, height: 900 });
+    await second
+      .locator('.conflict-review')
+      .evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await second.screenshot({
+      path: screenshotPath('editor-conflict-1440.png'),
+    });
     await expect(label(second, 'Tên công thức')).toHaveValue(
       'Nội dung từ tab thứ hai',
     );
@@ -362,7 +379,27 @@ test('Community, independent personal libraries and owner replies persist for tw
   try {
     const ownerAccount = await account(page, 'An Nguyễn');
     await account(reader, 'Minh Trần');
+    const ownerId = (await read(page, '/auth/me')).data.id;
+    await reader.goto('/users/' + ownerId);
+    await btn(reader, 'Theo dõi tác giả').click();
+    await expect(btn(reader, 'Bỏ theo dõi')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     const { id, href } = await makeRecipe(page, reader);
+    await kitchen.recipes.social.network.worker.runOnce({ limit: 100 });
+    await reader.goto('/following');
+    await expect(
+      reader.getByRole('heading', { name, exact: true }),
+    ).toBeVisible();
+    await reader.screenshot({ path: screenshotPath('following-1440.png') });
+    await reader.getByRole('link', { name: /^Thông báo/ }).click();
+    await expect(
+      reader.getByText('Tác giả bạn theo dõi đã đăng công thức.'),
+    ).toBeVisible();
+    await reader.screenshot({ path: screenshotPath('notifications-1440.png') });
+    await btn(reader, 'Đánh dấu tất cả đã đọc').click();
+    await expect(reader.getByText('Đã đọc', { exact: true })).toBeVisible();
     const feed = '/recipes?view=posts&category=' + category.id;
     await reader.goto(feed);
     const post = reader
@@ -373,13 +410,58 @@ test('Community, independent personal libraries and owner replies persist for tw
     await capture(reader, 'community');
     await btn(post, 'Thích').click();
     await expect(btn(post, 'Đã thích')).toHaveAttribute('aria-pressed', 'true');
+    await reader.goto('/');
+    await reader.getByText('Công thức nổi bật', { exact: true }).click();
+    await expect(
+      reader.locator('details[open]').getByRole('link', { name, exact: true }),
+    ).toBeVisible();
+    await reader.goto(feed);
+    await expect(btn(post, 'Đã thích')).toHaveAttribute('aria-pressed', 'true');
     await btn(post, 'Lưu').click();
     await expect(btn(post, 'Đã lưu')).toHaveAttribute('aria-pressed', 'true');
     await post.getByRole('button', { name: /bình luận/i }).click();
     const comment = 'Có thể ướp gà từ tối hôm trước không?';
+    // The test transport drops the response only after the real API has committed.
+    await reader.evaluate(() => {
+      const send = window.fetch.bind(window);
+      window.fetch = async (url, init) => {
+        const response = await send(url, init);
+        if (
+          init?.method === 'POST' &&
+          String(url).endsWith('/comments') &&
+          response.status === 201
+        ) {
+          window.fetch = send;
+          throw new TypeError('Lost response');
+        }
+        return response;
+      };
+    });
+    const keys = [];
+    reader.on('request', (req) => {
+      if (req.method() === 'POST' && req.url().endsWith('/comments'))
+        keys.push(req.headers()['idempotency-key']);
+    });
     await label(post, 'Nội dung bình luận').fill(comment);
     await btn(post, 'Gửi bình luận').click();
-    await expect(post.getByText(comment, { exact: true })).toBeVisible();
+    await expect(post.getByText(/Chưa xác nhận được lần gửi/)).toBeVisible();
+    const toggle = post.locator('.recipe-interactions button[aria-expanded]');
+    await toggle.click();
+    await toggle.click();
+    await expect(label(post, 'Nội dung bình luận')).toHaveValue(comment);
+    await btn(post, 'Gửi bình luận').click();
+    await expect(label(post, 'Nội dung bình luận')).toHaveValue('');
+    await expect(
+      post.locator('.comment-text').filter({ hasText: comment }),
+    ).toBeVisible();
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
+    expect(
+      await kitchen.db.connection.models.Comment.countDocuments({
+        recipeId: id,
+        content: comment,
+      }),
+    ).toBe(1);
     await reader.goto(href);
     await expect(btn(reader, 'Đã thích')).toHaveAttribute(
       'aria-pressed',
@@ -391,6 +473,45 @@ test('Community, independent personal libraries and owner replies persist for tw
       reader.getByRole('link', { name: 'Chỉnh sửa công thức', exact: true }),
     ).toHaveCount(0);
     await capture(reader, 'detail');
+    await btn(reader, 'Tăng khẩu phần').click();
+    await expect(
+      reader.locator('.ingredients li').filter({ hasText: 'Gừng tươi' }),
+    ).toContainText('20 g');
+    await reader
+      .locator('section.ingredients')
+      .screenshot({ path: screenshotPath('scaled-ingredients.png') });
+    await btn(reader, 'Về 3 người').click();
+    await expect(
+      reader.locator('.ingredients li').filter({ hasText: 'Gừng tươi' }),
+    ).toContainText('15 g');
+    const ratings = reader.getByRole('region', { name: 'Đánh giá công thức' });
+    await ratings.getByRole('radio', { name: '4 sao' }).check();
+    await ratings
+      .getByLabel('Nhận xét (không bắt buộc)')
+      .fill('Gừng rất thơm.');
+    await btn(ratings, 'Lưu đánh giá').click();
+    await expect(ratings.getByText('Đã lưu đánh giá.')).toBeVisible();
+    await reader.reload();
+    await expect(ratings.getByRole('radio', { name: '4 sao' })).toBeChecked();
+    await expect(
+      ratings.getByText('Gừng rất thơm.', { exact: true }),
+    ).toBeVisible();
+    await ratings.getByRole('radio', { name: '5 sao' }).focus();
+    await reader.keyboard.press('Space');
+    await btn(ratings, 'Lưu đánh giá').click();
+    await expect(ratings.getByText('5/5', { exact: true })).toBeVisible();
+    await ratings.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await capture(reader, 'rating');
+    reader.once('dialog', (d) => d.accept());
+    await btn(ratings, 'Xóa đánh giá').click();
+    await expect(
+      ratings.getByText('Chưa có đánh giá', { exact: true }),
+    ).toBeVisible();
+    await expect(btn(reader, 'Đã thích')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(btn(reader, 'Đã lưu')).toHaveAttribute('aria-pressed', 'true');
     await page.goto(href);
     await expect(btn(page, 'Sửa')).toHaveCount(0);
     await btn(page, 'Trả lời').click();
@@ -442,6 +563,27 @@ test('Community, independent personal libraries and owner replies persist for tw
     await reader.goto('/my/recipes/' + id + '/edit');
     expect((await read(reader, '/me/recipes/' + id)).status).toBe(404);
     await expect(label(reader, 'Tên công thức')).toHaveCount(0);
+    await page.goto('/my/recipes?tab=published');
+    await page
+      .locator('.owner-list li')
+      .filter({ hasText: name })
+      .getByRole('button', { name: 'Sao chép' })
+      .click();
+    await page
+      .getByRole('dialog')
+      .screenshot({ path: screenshotPath('clone-confirmation.png') });
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Tạo bản sao' })
+      .click();
+    await expect(page).toHaveURL(/my\/recipes\/[a-f0-9]{24}\/edit$/);
+    const copyId = page.url().split('/').at(-2);
+    expect(copyId).not.toBe(id);
+    expect((await read(page, '/me/recipes/' + copyId)).data).toMatchObject({
+      title: name,
+      status: 'draft',
+      coverImageAssetId: null,
+    });
     await page.goto('/my/recipes/' + id + '/edit');
     await expect(label(page, 'Tên công thức')).toHaveValue(name);
     await verifyPublishedEditing(page, reader, id, href, author);

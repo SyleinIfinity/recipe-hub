@@ -37,6 +37,10 @@ export function createRecipeController(service, publication, images) {
         ),
       });
     },
+    async featured(_req, res) {
+      const rows = await publication.featured();
+      res.json({ success: true, data: rows.map(publicRecipeCardDTO) });
+    },
     async publicList(req, res) {
       const { rows, meta } = await publication.list(req.validated.query);
       res.json({ success: true, data: rows.map(publicRecipeCardDTO), meta });
@@ -68,6 +72,18 @@ export function createRecipeController(service, publication, images) {
         'Content-Type': result.contentType,
       });
       res.status(200).end(result.buffer);
+    },
+    async clone(req, res) {
+      const draft = await service.clone(
+        req.actor,
+        req.validated.params.recipeId,
+        req.validated.body,
+        req.validated.headers['idempotency-key'],
+      );
+      res
+        .status(201)
+        .set('Cache-Control', 'private, no-store')
+        .json({ success: true, data: ownerRecipeDTO(draft) });
     },
     async create(req, res) {
       res.status(201).json({

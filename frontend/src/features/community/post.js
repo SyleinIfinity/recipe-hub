@@ -2,6 +2,8 @@ import { createElement as h, Fragment, useState } from 'react';
 import { Icon, RecipeImage } from '../../components/ui/primitives.js';
 import { Link } from '../../app/router.js';
 import { profileHref, recipeHref } from '../../services/api.js';
+import { ReportAction } from './report.js';
+import { RatingLabel } from './reviews.js';
 import { difficulties } from '../recipes.js';
 import { RecipeActions, useInteractionRefresh } from './interactions.js';
 import { AuthorAvatar, CommentSection } from './comments.js';
@@ -66,6 +68,7 @@ export function RecipePostContent({
         h(
           'div',
           { className: 'recipe-meta' },
+          !preview && h(RatingLabel, { summary: recipe.ratingSummary }),
           categoryName && h('span', null, categoryName),
           Number.isFinite(recipe.totalMinutes) &&
             h(
@@ -106,17 +109,21 @@ export function RecipePost({ recipe, categoryName, session }) {
     h(RecipePostContent, {
       recipe,
       categoryName,
-      authorAction:
-        own &&
-        h(
-          Link,
-          {
-            className: 'text-link post-edit',
-            href: '/my/recipes/' + recipe.recipeId + '/edit',
-          },
-          h(Icon, { name: 'edit', size: 16 }),
-          'Chỉnh sửa',
-        ),
+      authorAction: !own
+        ? h(ReportAction, {
+            targetType: 'recipe',
+            targetId: recipe.recipeId,
+            session,
+          })
+        : h(
+            Link,
+            {
+              className: 'text-link post-edit',
+              href: '/my/recipes/' + recipe.recipeId + '/edit',
+            },
+            h(Icon, { name: 'edit', size: 16 }),
+            'Chỉnh sửa',
+          ),
     }),
     h(RecipeActions, {
       recipe,

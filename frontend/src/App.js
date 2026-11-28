@@ -8,7 +8,14 @@ import {
 import { useLocation, matchRoute, navigationScroll } from './app/router.js';
 import { MyRecipes } from './features/library.js';
 import { EditorScreen } from './features/editor/screens.js';
-import { accountRoutes, editorRoutes } from './app/registry.js';
+import { AdminWorkspace } from './features/admin/workspace.js';
+import {
+  accountRoutes,
+  editorRoutes,
+  networkRoutes,
+  adminRoutes,
+  routeAccess,
+} from './app/registry.js';
 import { useTokenLink } from './app/token-link.js';
 import { confirmResponse } from './features/account/forms.js';
 import { AuthScreen, AccountScreen } from './features/account/screens.js';
@@ -20,15 +27,19 @@ import { ErrorBoundary } from './components/ErrorBoundary.js';
 import { KitchenShell, AuthShell } from './components/kitchen/KitchenShell.js';
 import { Home, useHomeRecipes } from './features/home.js';
 import { InteractionSession } from './features/community/interactions.js';
+import { NetworkWorkspace } from './features/community/network.js';
 import { Explore } from './features/search.js';
 import { RecipeDetail, PublicProfile, PageError } from './features/recipes.js';
 
 export function App() {
   const { pathname, search, hash } = useLocation();
   const route = matchRoute(pathname);
-  const accountRoute = [...accountRoutes, ...editorRoutes].find(
-    (r) => r.id === route.page,
-  );
+  const accountRoute = [
+    ...accountRoutes,
+    ...editorRoutes,
+    ...adminRoutes,
+    ...networkRoutes,
+  ].find((r) => r.id === route.page);
   const tokenLink = useTokenLink(pathname, hash);
   const previousPath = useRef(pathname);
   const session = useSession();
@@ -64,7 +75,7 @@ export function App() {
   useEffect(() => {
     if (!accountRoute) return;
     if (
-      accountRoute.access === 'authenticated' &&
+      ['authenticated', 'admin'].includes(accountRoute.access) &&
       ['guest', 'expired'].includes(session.status)
     )
       navigate(
@@ -121,6 +132,7 @@ export function App() {
       content = h(PublicProfile, {
         key: route.value,
         userId: route.value,
+        session,
         search,
       });
       break;
@@ -128,7 +140,9 @@ export function App() {
       content = h(PageError, { forbidden: route.page === 'forbidden' });
   }
   if (accountRoute) {
-    const privateRoute = accountRoute.access === 'authenticated';
+    const privateRoute = ['authenticated', 'admin'].includes(
+      accountRoute.access,
+    );
     if (
       session.status === 'error' &&
       (privateRoute || accountRoute.access === 'guest')
@@ -151,6 +165,23 @@ export function App() {
         { className: 'page-panel', role: 'status' },
         'Đang xác minh phiên…',
       );
+    else if (accountRoute.feature === 'social')
+      content = h(NetworkWorkspace, {
+        key: route.page + session.revision,
+        page: route.page,
+        search,
+        session,
+      });
+    else if (accountRoute.access === 'admin')
+      content =
+        routeAccess('admin', session) === 'allowed'
+          ? h(AdminWorkspace, {
+              key: session.revision,
+              session,
+              page: route.page,
+              search,
+            })
+          : h(PageError, { forbidden: true });
     else
       content =
         accountRoute.feature === 'editor'
@@ -182,6 +213,7 @@ export function App() {
     {
       pathname,
       auth,
+      sessionRevision: session.revision,
     },
     h(
       Fragment,

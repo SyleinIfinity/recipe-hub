@@ -1,3 +1,4 @@
+import { catalogVersion } from '../../shared/catalog-admin.js';
 import { z } from 'zod';
 import {
   catalogTextPattern,
@@ -30,7 +31,8 @@ export const createCategorySchema = z
 export const updateCategorySchema = z
   .strictObject(fields)
   .partial()
-  .refine((value) => Object.keys(value).length > 0);
+  .extend({ version: catalogVersion.optional() })
+  .refine((value) => Object.keys(value).some((key) => key !== 'version'));
 export const categoryParams = z.strictObject({ categoryId: objectId });
 export const categoryQuery = z.strictObject({
   active: z.literal('true').optional(),

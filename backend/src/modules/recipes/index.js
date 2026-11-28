@@ -53,6 +53,9 @@ export async function createRecipes({ connection, identity, catalog, media }) {
     identity.security.limit(600),
   );
   const social = await createSocial({
+    catalog,
+    Favorite,
+    Bookmark,
     connection,
     identity,
     Recipe,
@@ -89,6 +92,7 @@ export async function createRecipes({ connection, identity, catalog, media }) {
       requireAuth,
       optionalAuth,
       identity.security.limit(600),
+      writeLimit,
     ),
   };
 }

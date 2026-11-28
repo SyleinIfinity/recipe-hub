@@ -4,6 +4,12 @@ const imageUrl = (recipeId, assetId) =>
     ? `/api/v1/recipes/${String(recipeId)}/images/${String(assetId)}`
     : null;
 const id = (v) => (v == null ? null : String(v));
+// Only preset, author-facing messages may leave the moderation boundary.
+const publicReasons = new Set([
+  'Nội dung quảng cáo hoặc spam.',
+  'Nội dung xúc phạm hoặc quấy rối.',
+  'Nội dung vi phạm bản quyền.',
+]);
 export function ownerRecipeDTO(r) {
   return {
     recipeId: String(r._id),
@@ -38,6 +44,13 @@ export function ownerRecipeDTO(r) {
     })),
     status: r.status,
     moderationStatus: r.moderationStatus,
+    ...(r.moderationStatus === 'hidden'
+      ? {
+          ownerModerationFeedback: publicReasons.has(r.moderationReason)
+            ? r.moderationReason
+            : 'Công thức đang bị ẩn theo quyết định kiểm duyệt.',
+        }
+      : {}),
     version: r.version,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
@@ -57,6 +70,7 @@ export function publicRecipeCardDTO(r) {
     coverImageUrl: imageUrl(r._id, r.coverImageAssetId),
     publishedAt: r.publishedAt,
     author: publicAuthorDto(r.publicAuthor),
+    ratingSummary: r.ratingSummary,
     interactionSummary: r.interactionSummary,
   };
 }

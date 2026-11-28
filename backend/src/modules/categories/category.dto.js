@@ -1,5 +1,6 @@
 export const categoryDto = (value) => ({
   id: String(value._id),
+  version: value.__v ?? 0,
   name: value.name,
   slug: value.slug,
   description: value.description,

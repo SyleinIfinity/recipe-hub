@@ -512,3 +512,144 @@ test('ACC-E06 unavailable mail provider never claims email delivery or auto retr
   ).toBe(false);
   expect(writes).toBe(1);
 });
+
+test('Admin edits catalog entries, finds disabled entries and keeps changes after reload', async ({
+  page,
+}) => {
+  const user = credentials(),
+    suffix = randomUUID().slice(0, 8);
+  const category = 'Món hấp ' + suffix,
+    ingredient = 'Lá chanh ' + suffix;
+  await harness.route(page);
+  try {
+    await register(page, user);
+    await harness.identity.models.User.updateOne(
+      { email: user.email },
+      { role: 'admin' },
+    );
+    await login(page, user, '/admin/categories');
+    await page.getByRole('button', { name: 'Thêm danh mục' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Tên danh mục').fill(category);
+    await dialog.getByLabel('Thứ tự').fill('2');
+    await dialog.getByRole('button', { name: 'Lưu danh mục' }).click();
+    await expect(page.getByText('Đã lưu ' + category + '.')).toBeVisible();
+    await page.getByLabel('Tên hoặc slug bắt đầu bằng').fill(category);
+    await page.getByRole('button', { name: 'Tìm', exact: true }).click();
+    const actor = {
+      user: await harness.identity.models.User.findOne({ email: user.email }),
+    };
+    const catalogEntry = await harness.catalog.models.Category.findOne({
+      name: category,
+    });
+    const draft = await harness.recipes.service.create(
+      actor,
+      {
+        title: 'Rau củ hấp ' + suffix,
+        description: 'Món hấp cho bữa tối',
+        categoryId: String(catalogEntry._id),
+        difficulty: 'easy',
+        servings: 2,
+        prepMinutes: 5,
+        cookMinutes: 10,
+        ingredients: [{ name: 'Cà rốt', quantity: 2, order: 1 }],
+        steps: [{ order: 1, instruction: 'Hấp rau củ cho chín.' }],
+      },
+      randomUUID(),
+    );
+    await harness.recipes.publication.publish(actor, draft._id, {
+      version: draft.version,
+    });
+    await page.getByRole('button', { name: 'Sửa ' + category }).click();
+    await dialog.getByLabel('Hiển thị trong catalog công khai').uncheck();
+    await dialog.getByRole('button', { name: 'Lưu danh mục' }).click();
+    await expect(
+      page.getByRole('row').filter({ hasText: category }),
+    ).toContainText('Đã vô hiệu hóa');
+    await page
+      .getByRole('navigation', { name: 'Quản trị' })
+      .getByRole('link', { name: 'Nguyên liệu' })
+      .click();
+    await page.getByRole('button', { name: 'Thêm nguyên liệu' }).click();
+    await dialog.getByLabel('Tên nguyên liệu').fill(ingredient);
+    await dialog.getByLabel('Tên khác').fill('Lá thơm ' + suffix);
+    await dialog.getByLabel('Đơn vị mặc định').fill('g');
+    await dialog.getByRole('button', { name: 'Lưu nguyên liệu' }).click();
+    await expect(page.getByText('Đã lưu ' + ingredient + '.')).toBeVisible();
+    await page.reload();
+    await page
+      .getByLabel('Tên hoặc bí danh bắt đầu bằng')
+      .fill('Lá thơm ' + suffix);
+    await page.getByRole('button', { name: 'Tìm', exact: true }).click();
+    await expect(
+      page.getByRole('row').filter({ hasText: ingredient }),
+    ).toContainText('Lá thơm ' + suffix);
+    for (const [width, height] of [
+      [1920, 1080],
+      [1440, 900],
+      [1280, 800],
+      [768, 1024],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth + 1,
+          ),
+        )
+        .toBe(true);
+      await page.screenshot({
+        path: screenshotPath('catalog-' + width + '.png'),
+      });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page
+      .getByRole('navigation', { name: 'Quản trị' })
+      .getByRole('link', { name: 'Tổng quan' })
+      .click();
+    await expect(
+      page.getByRole('heading', { name: 'Trạng thái hiện tại' }),
+    ).toBeVisible();
+    await expect(
+      page.locator('.category-counts').getByText(category, { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Hoạt động theo kỳ' }),
+    ).toBeVisible();
+    await page.getByLabel('Gộp theo').selectOption('week');
+    await page.getByRole('button', { name: 'Xem thống kê' }).click();
+    await expect(
+      page.getByRole('region', { name: 'Hoạt động theo kỳ' }),
+    ).toBeVisible();
+    for (const [width, height] of [
+      [1440, 900],
+      [1920, 1080],
+      [1280, 800],
+      [768, 1024],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth + 1,
+          ),
+        )
+        .toBe(true);
+      await page
+        .getByRole('heading', { name: 'Tổng quan quản trị' })
+        .evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      await page.screenshot({
+        path: screenshotPath('dashboard-' + width + '.png'),
+      });
+    }
+  } finally {
+    const owner = await harness.identity.models.User.findOne({
+      email: user.email,
+    });
+    if (owner) await harness.recipes.Recipe.deleteMany({ authorId: owner._id });
+    await harness.catalog.models.Category.deleteMany({ name: category });
+    await harness.catalog.models.Ingredient.deleteMany({ name: ingredient });
+  }
+});

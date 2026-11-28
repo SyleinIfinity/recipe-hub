@@ -6,6 +6,7 @@ import {
   updateRecipeSchema,
   recipeQuery,
 } from './recipe.validation.js';
+import { transitionSchema } from './publication.validation.js';
 import { recipeReferences } from './recipe-reference.js';
 const error = (status, code, message) => {
   throw new AppError(status, code, message);
@@ -213,93 +214,135 @@ export function createRecipeService({
         ),
     });
   }
-  return {
-    get,
-    async create(actor, raw, key) {
-      const owner = author(actor);
-      const input = createRecipeSchema.parse(raw);
-      if (
-        !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(
-          key ?? '',
-        )
+  async function create(actor, raw, key, cloneId) {
+    const owner = author(actor);
+    const input = cloneId
+      ? { source: String(cloneId), ...transitionSchema.parse(raw) }
+      : createRecipeSchema.parse(raw);
+    if (
+      !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(
+        key ?? '',
       )
-        error(400, 'RECIPE_INVALID_KEY', 'Idempotency-Key UUID v4 required');
-      key = key.toLowerCase();
-      const fingerprint = createHash('sha256')
-        .update(JSON.stringify(input))
-        .digest('hex');
-      let row = await Recipe.findOne({
+    )
+      error(400, 'RECIPE_INVALID_KEY', 'Idempotency-Key UUID v4 required');
+    key = key.toLowerCase();
+    const fingerprint = createHash('sha256')
+      .update(JSON.stringify(input))
+      .digest('hex');
+    let row = await Recipe.findOne({
+      authorId: owner,
+      creationKey: key,
+    }).select('+creationKey +creationFingerprint +creationMedia');
+    if (row) {
+      if (row.creationFingerprint !== fingerprint)
+        error(
+          409,
+          'RECIPE_IDEMPOTENCY_CONFLICT',
+          'Key belongs to a different draft payload',
+        );
+      return finishCreate(actor, row);
+    }
+    let content = input;
+    if (cloneId) {
+      const source = await Recipe.findOne({
+        _id: cloneId,
+        authorId: owner,
+        deletedAt: null,
+        creationState: 'complete',
+        moderationStatus: 'normal',
+        moderationIntent: null,
+      });
+      if (!source)
+        error(404, 'RECIPE_NOT_FOUND', 'Recipe unavailable for cloning');
+      if (source.version !== input.version)
+        error(409, 'VERSION_CONFLICT', 'Source changed before copying');
+      content = {};
+      for (const field of [
+        'title',
+        'description',
+        'categoryId',
+        'tags',
+        'difficulty',
+        'prepMinutes',
+        'cookMinutes',
+        'servings',
+      ])
+        content[field] = source[field];
+      if (content.categoryId) content.categoryId = String(content.categoryId);
+      content.ingredients = source.ingredients.map((row) => ({
+        ...row.toObject(),
+        ingredientId: row.ingredientId ? String(row.ingredientId) : null,
+      }));
+      content.steps = source.steps.map(
+        ({ order, instruction, durationMinutes }) => ({
+          order,
+          instruction,
+          durationMinutes,
+        }),
+      );
+      content = createRecipeSchema.parse(content);
+    }
+    const data = normalizeRecipeContent(content);
+    await catalog(data);
+    const desired = [
+      ...(data.coverImageAssetId
+        ? [{ assetId: data.coverImageAssetId, kind: 'recipe_cover' }]
+        : []),
+      ...(data.steps ?? [])
+        .filter((v) => v.imageAssetId)
+        .map((v) => ({
+          assetId: v.imageAssetId,
+          kind: 'recipe_step',
+          stepId: v.stepId,
+        })),
+    ];
+    if (new Set(desired.map((v) => String(v.assetId))).size !== desired.length)
+      error(
+        422,
+        'MEDIA_DUPLICATE_REFERENCE',
+        'One image may occupy only one slot',
+      );
+    for (const entry of desired)
+      await media.lifecycle.validateAttachableAsset(actor, entry.assetId, {
+        kind: entry.kind,
+      });
+    try {
+      row = await Recipe.create({
+        ...data,
+        authorId: owner,
+        creationKey: key,
+        creationFingerprint: fingerprint,
+        creationState: desired.length ? 'pending' : 'complete',
+        creationMedia: desired,
+        ...(desired.length
+          ? {
+              coverImageAssetId: null,
+              steps: (data.steps ?? []).map((v) => ({
+                ...v,
+                imageAssetId: null,
+              })),
+            }
+          : {}),
+      });
+    } catch (err) {
+      if (err.code !== 11000) throw err;
+      row = await Recipe.findOne({
         authorId: owner,
         creationKey: key,
       }).select('+creationKey +creationFingerprint +creationMedia');
-      if (row) {
-        if (row.creationFingerprint !== fingerprint)
-          error(
-            409,
-            'RECIPE_IDEMPOTENCY_CONFLICT',
-            'Key belongs to a different draft payload',
-          );
-        return finishCreate(actor, row);
-      }
-      const data = normalizeRecipeContent(input);
-      await catalog(data);
-      const desired = [
-        ...(data.coverImageAssetId
-          ? [{ assetId: data.coverImageAssetId, kind: 'recipe_cover' }]
-          : []),
-        ...(data.steps ?? [])
-          .filter((v) => v.imageAssetId)
-          .map((v) => ({
-            assetId: v.imageAssetId,
-            kind: 'recipe_step',
-            stepId: v.stepId,
-          })),
-      ];
-      if (
-        new Set(desired.map((v) => String(v.assetId))).size !== desired.length
-      )
+      if (!row || row.creationFingerprint !== fingerprint)
         error(
-          422,
-          'MEDIA_DUPLICATE_REFERENCE',
-          'One image may occupy only one slot',
+          409,
+          'RECIPE_IDEMPOTENCY_CONFLICT',
+          'Concurrent draft creation conflict',
         );
-      for (const entry of desired)
-        await media.lifecycle.validateAttachableAsset(actor, entry.assetId, {
-          kind: entry.kind,
-        });
-      try {
-        row = await Recipe.create({
-          ...data,
-          authorId: owner,
-          creationKey: key,
-          creationFingerprint: fingerprint,
-          creationState: desired.length ? 'pending' : 'complete',
-          creationMedia: desired,
-          ...(desired.length
-            ? {
-                coverImageAssetId: null,
-                steps: (data.steps ?? []).map((v) => ({
-                  ...v,
-                  imageAssetId: null,
-                })),
-              }
-            : {}),
-        });
-      } catch (err) {
-        if (err.code !== 11000) throw err;
-        row = await Recipe.findOne({
-          authorId: owner,
-          creationKey: key,
-        }).select('+creationKey +creationFingerprint +creationMedia');
-        if (!row || row.creationFingerprint !== fingerprint)
-          error(
-            409,
-            'RECIPE_IDEMPOTENCY_CONFLICT',
-            'Concurrent draft creation conflict',
-          );
-      }
-      return finishCreate(actor, row);
-    },
+    }
+    return finishCreate(actor, row);
+  }
+  return {
+    get,
+    create: (actor, raw, key) => create(actor, raw, key),
+    clone: (actor, id, raw, key) => create(actor, raw, key, id),
     async list(actor, query) {
       const { page, limit, sort, status } = recipeQuery.parse(query);
       const f = {
@@ -368,6 +411,7 @@ export function createRecipeService({
         _id: id,
         authorId: author(actor),
         status: 'draft',
+        adminDeletedAt: null,
         creationState: 'complete',
       });
       if (!row) error(404, 'RECIPE_NOT_FOUND', 'Recipe not found');
@@ -378,7 +422,13 @@ export function createRecipeService({
           'Restore retention elapsed or recipe is active',
         );
       const restored = await Recipe.findOneAndUpdate(
-        { _id: id, authorId: author(actor), version, deletedAt: row.deletedAt },
+        {
+          _id: id,
+          authorId: author(actor),
+          version,
+          adminDeletedAt: null,
+          deletedAt: row.deletedAt,
+        },
         { $set: { deletedAt: null }, $inc: { version: 1 } },
         { returnDocument: 'after' },
       );

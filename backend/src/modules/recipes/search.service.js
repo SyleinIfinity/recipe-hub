@@ -58,6 +58,26 @@ export function searchPipeline(User, query, authorId) {
 }
 export function createSearchService({ Recipe, User }) {
   return {
+    async featured() {
+      const [match, ...author] = publicRecipePipeline(User);
+      return boundedAggregate(Recipe, [
+        match,
+        { $sort: { publishedAt: -1, _id: -1 } },
+        ...author,
+        { $limit: 40 },
+        { $project: publicCardProjection },
+        ...interactionSummaryStages(User),
+        { $match: { 'interactionSummary.favoriteCount': { $gt: 0 } } },
+        {
+          $sort: {
+            'interactionSummary.favoriteCount': -1,
+            publishedAt: -1,
+            _id: -1,
+          },
+        },
+        { $limit: 4 },
+      ]);
+    },
     async list(raw, authorId) {
       const query = searchQuery.parse(raw);
       const [result] = await boundedAggregate(

@@ -22,7 +22,7 @@ export async function startServer(
   const database = createDatabase(config);
   let server, media, cleanupTimer;
   let stopping = false;
-  let shutdownPromise;
+  let shutdownPromise, notificationTimer, notificationWork;
   try {
     await database.connect();
     const identity = await createIdentity({
@@ -56,6 +56,28 @@ export async function startServer(
       const http = app.listen(config.PORT, config.HOST, () => resolve(http));
       http.once('error', reject);
     });
+    notificationTimer = setInterval(() => {
+      if (stopping || notificationWork) return;
+      notificationWork = recipes.social.network.worker
+        .runOnce()
+        .then(({ failed }) => {
+          if (failed)
+            logger.warn(
+              { event: 'notification_retry', failed },
+              'Notification deliveries scheduled for retry',
+            );
+        })
+        .catch(() =>
+          logger.error(
+            { event: 'notification_worker_failed' },
+            'Notification delivery interrupted',
+          ),
+        )
+        .finally(() => {
+          notificationWork = undefined;
+        });
+    }, 5000);
+    notificationTimer.unref();
   } catch {
     await database.close();
     throw new Error(
@@ -89,6 +111,7 @@ export async function startServer(
     if (shutdownPromise) return shutdownPromise;
     stopping = true;
     clearInterval(cleanupTimer);
+    clearInterval(notificationTimer);
     shutdownPromise = (async () => {
       const deadline = setTimeout(() => {
         logger.error(
@@ -101,6 +124,7 @@ export async function startServer(
         await new Promise((resolve, reject) =>
           server.close((err) => (err ? reject(err) : resolve())),
         );
+        await notificationWork;
         await media.cleanup.stop();
         await database.close();
         logger.info({ event: 'shutdown_complete' }, 'server stopped');

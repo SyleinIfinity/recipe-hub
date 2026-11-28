@@ -16,23 +16,53 @@ export function createReportService({
   comments,
 }) {
   return {
-    async create(actor, raw) {
+    async create(actor, raw, key) {
       const reporterId = await activeActor(User, actor),
         input = reportBody.parse(raw);
+      async function replay() {
+        if (!key) return null;
+        const prior = await Report.findOne({
+          reporterId,
+          submissionKey: key,
+        }).lean();
+        if (!prior) return null;
+        // These four normalized fields are immutable, including after resolution.
+        if (
+          prior.targetType !== input.targetType ||
+          String(prior.targetId) !== input.targetId ||
+          prior.reason !== input.reason ||
+          prior.details !== input.details
+        )
+          fail(
+            409,
+            'IDEMPOTENCY_CONFLICT',
+            'Report key belongs to another submission',
+          );
+        return prior;
+      }
+      const accepted = await replay();
+      if (accepted) return accepted;
       const target =
         input.targetType === 'recipe'
           ? await publication.isPublic(oid(input.targetId))
           : await comments.publicComment(input.targetId);
       if (!target) fail(404, 'TARGET_NOT_FOUND', 'Report target not found');
       try {
-        return await Report.create({ reporterId, ...input });
+        return await Report.create({
+          reporterId,
+          ...input,
+          ...(key ? { submissionKey: key } : {}),
+        });
       } catch (err) {
-        if (err.code === 11000)
+        if (err.code === 11000) {
+          const accepted = await replay();
+          if (accepted) return accepted;
           fail(
             409,
             'REPORT_DUPLICATE',
             'A pending report already exists for this target',
           );
+        }
         throw err;
       }
     },

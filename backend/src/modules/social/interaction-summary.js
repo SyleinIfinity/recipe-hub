@@ -1,8 +1,12 @@
+import { REVIEW_COLLECTION } from '../reviews/review.model.js';
 import { COMMENT_COLLECTION } from '../comments/comment.model.js';
 import { FAVORITE_COLLECTION } from '../favorites/favorite.model.js';
 import {
   activeAuthorPipeline,
   commentVisibilityPipeline,
+  visibleReviews,
+  ratingSummaryStages,
+  emptyRating,
 } from './social.policy.js';
 
 // Append after public visibility and the page limit. Both counts are scoped by
@@ -31,7 +35,17 @@ export function interactionSummaryStages(User) {
       },
     },
     {
+      $lookup: {
+        from: REVIEW_COLLECTION,
+        localField: '_id',
+        foreignField: 'recipeId',
+        pipeline: [...visibleReviews(User), ...ratingSummaryStages()],
+        as: 'ratings',
+      },
+    },
+    {
       $set: {
+        ratingSummary: { $ifNull: [{ $first: '$ratings' }, emptyRating] },
         interactionSummary: {
           favoriteCount: {
             $ifNull: [{ $first: '$visibleFavorites.total' }, 0],
@@ -40,6 +54,6 @@ export function interactionSummaryStages(User) {
         },
       },
     },
-    { $unset: ['visibleFavorites', 'visibleComments'] },
+    { $unset: ['visibleFavorites', 'visibleComments', 'ratings'] },
   ];
 }

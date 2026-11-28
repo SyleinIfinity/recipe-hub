@@ -1,3 +1,4 @@
+import { adminCatalogQuery } from '../../shared/catalog-admin.js';
 import { Router } from 'express';
 import { authorize } from '../../middleware/authenticate.js';
 import { validate } from '../../middleware/validate.js';
@@ -13,6 +14,13 @@ export function ingredientRoutes(controller, authenticate) {
     '/ingredients',
     validate(ingredientQuery, 'query'),
     controller.search,
+  );
+  router.get(
+    '/admin/ingredients',
+    authenticate,
+    authorize('admin'),
+    validate(adminCatalogQuery, 'query'),
+    controller.listAdmin,
   );
   router.post(
     '/admin/ingredients',

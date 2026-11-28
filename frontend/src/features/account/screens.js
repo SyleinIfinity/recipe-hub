@@ -311,6 +311,8 @@ export function AccountScreen({
       h(
         'nav',
         { 'aria-label': 'Quản lý tài khoản' },
+        user.role === 'admin' &&
+          h(Link, { href: '/admin' }, 'Quản trị Recipe Hub'),
         accountRoutes
           .filter((r) => r.access === 'authenticated')
           .map((r) =>
@@ -442,6 +444,12 @@ export function AccountScreen({
                           ? null
                           : Number(values.maxPrepMinutes),
                       recommendationOptIn: values.recommendationOptIn === 'on',
+                      notificationSettings: Object.fromEntries(
+                        ['follows', 'recipes', 'comments'].map((k) => [
+                          k,
+                          values['notify-' + k] === 'on',
+                        ]),
+                      ),
                     };
                   }
                   try {
@@ -573,6 +581,29 @@ export function AccountScreen({
                         value: user.preferences.maxPrepMinutes ?? '',
                         error: form.errors.maxPrepMinutes,
                       }),
+                      h(
+                        'fieldset',
+                        { key: 'notifications' },
+                        h('legend', null, 'Nhận thông báo'),
+                        Object.entries({
+                          follows: 'Người theo dõi mới',
+                          recipes: 'Món mới từ tác giả đang theo dõi',
+                          comments: 'Bình luận và trả lời',
+                        }).map(([key, label]) =>
+                          h(
+                            'label',
+                            { key, className: 'checkbox-label' },
+                            h('input', {
+                              type: 'checkbox',
+                              name: 'notify-' + key,
+                              defaultChecked:
+                                user.preferences.notificationSettings?.[key] !==
+                                false,
+                            }),
+                            label,
+                          ),
+                        ),
+                      ),
                       h(
                         'label',
                         { key: 'opt', className: 'account-checkbox' },

@@ -17,11 +17,13 @@ Canonical visibility yêu cầu recipe published, normal, chưa xóa, creation h
 
 Ảnh nháp chỉ đọc được theo canonical owner/reference. Avatar công khai khi là ảnh hiện tại của user active. Khi detach, thay ảnh, unpublish hoặc thay đổi visibility, gateway đánh giá lại reference và quyền trước lẫn sau khi đọc có giới hạn. Nếu kết quả không xác minh được, trả lỗi fail-closed. Response ảnh dùng `private, no-store` và `nosniff`. Thu hồi áp dụng cho request sau đó và các lượt đọc đang chạy trước khi trả bytes. [Media](MEDIA.md) · [ADR 005](adr/005-media-privacy-and-upload.md) · [ADR 008](adr/008-recipe-publication-and-media-visibility.md)
 
+Chủ công thức bị ẩn nhận lý do thuộc danh sách thông điệp công khai hoặc thông báo kiểm duyệt chung. Nội dung báo cáo, danh tính người báo cáo và ghi chú tự nhập được giữ trong phạm vi quản trị. Key gửi báo cáo gắn với actor và các trường bất biến của lần gửi.
+
 ## Audit, recovery và vận hành
 
 - Request log chỉ giữ request ID, matched route, status và thời gian xử lý. DTO và lỗi giữ private token, hash, provider URL/diagnostics và thông tin cấu hình nhạy cảm ở backend.
 - Moderation và report decision lưu audit intent trước CAS của tài nguyên. Operation key theo actor, fingerprint, version/marker và fence bảo vệ replay và tranh chấp. Gặp outcome chưa rõ thì trả lỗi có thể đối soát theo cùng intent. [ADR 010](adr/010-social-interactions-and-moderation.md)
-- User-status audit có luồng cũ riêng. Cần theo dõi khoảng trống recovery liên collection ở [Roadmap](ROADMAP.md). Media dùng canonical reference, attachment intent và worker lease để hồi phục hoặc trì hoãn xóa. [ADR 006](adr/006-media-lifecycle-and-reconciliation.md)
+- Quyết định khóa/mở khóa yêu cầu active admin và target role user. Audit lưu ý định trước CAS. CAS kiểm tra version quản trị, thay status, tăng phiên bản thu hồi phiên và gắn marker trên cùng document. Lần gửi lại hoặc CLI hoàn tất đúng audit đang giữ marker. Quyết định cũ thiếu version cần kiểm tra thủ công. [Roadmap](ROADMAP.md) Media dùng canonical reference, attachment intent và worker lease để hồi phục hoặc trì hoãn xóa. [ADR 006](adr/006-media-lifecycle-and-reconciliation.md)
 - Lấy secrets từ cấu hình môi trường hoặc secret manager. Dùng file env mẫu để tra tên biến. Redact cookie, token, email, provider key, signed URLs và nội dung request khi chia sẻ log hoặc ảnh. [Cấu hình](DEVELOPMENT.md)
 
 Kiểm thử local bao gồm quyền, CSRF, thu hồi phiên và race với MongoDB test. Chứng cứ Cloudinary kiểm soát chỉ có giá trị trong phạm vi mô tả. Gmail inbox, vận hành nhiều instance, production cleanup và triển khai thực cần xác minh riêng. [Kiểm thử](TESTING.md) · [Roadmap](ROADMAP.md)
@@ -29,3 +31,9 @@ Kiểm thử local bao gồm quyền, CSRF, thu hồi phiên và race với Mong
 Membership riêng tư lấy user từ session, giới hạn 100 ID và bỏ qua ID ngoài phạm vi công khai. Gỡ quan hệ theo cặp user/recipe vẫn thực hiện được khi món tạm ẩn. Cache-Control của batch là `private, no-store`.
 
 Cập nhật nội dung đã xuất bản yêu cầu chủ sở hữu active, phiên và CSRF hợp lệ, version hiện hành, moderation bình thường, không có moderation intent và ảnh đã ổn định. CAS bảo vệ Recipe trước thay đổi đồng thời. Trạng thái tác giả và catalog thuộc collection khác, được kiểm tra trong request. MongoDB standalone không cung cấp transaction xuyên các lần đọc đó. Gateway và truy vấn public tiếp tục đánh giá visibility khi đọc.
+
+Bản soạn bình luận và key của lần gửi chưa xác nhận nằm trong bộ nhớ theo phiên, món và vị trí soạn. Đóng thảo luận vẫn có thể gửi lại đúng nội dung với cùng key. Đăng xuất, đổi phiên hoặc tải lại trang kết thúc khả năng khôi phục này. Khi đối chiếu bình luận theo ID, API kiểm tra lại món, tác giả, bình luận và cha qua cùng policy với danh sách công khai.
+
+Admin chỉ liệt kê bài từng được đăng. Sau khi tác giả ngừng đăng, API quản trị loại tiêu đề khỏi cả DTO lẫn phép tìm kiếm. Màn hình quản trị không nhận URL ảnh hoặc nội dung bản nháp. Review quản trị chỉ hiển thị trên món công khai với reviewer active. Review tự xóa không xuất hiện. Review bị admin xóa chỉ giữ metadata trong danh sách quản trị. Quyết định đang xử lý có marker và version để CLI/retry hoàn tất đúng lần ghi. Với catalog, cả API ghi và danh sách mục inactive đều yêu cầu phiên admin active. [Contract](API.md)
+
+Follow và notification không cấp quyền đọc công thức. Inbox kiểm tra lại tác giả, công thức và comment/parent khi tạo đường dẫn. Nội dung bị giới hạn chỉ có trạng thái chung. ID nội bộ của sự kiện và danh tính người báo cáo nằm ngoài DTO. Các thao tác đọc dùng recipient từ session.

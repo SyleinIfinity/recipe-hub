@@ -1,9 +1,17 @@
 import { createHash } from 'node:crypto';
-import { activeActor, fail } from '../social/social.policy.js';
+import { boundedAggregate } from '../../shared/aggregate.js';
+import { escapeRegex } from '../../shared/catalog-normalization.js';
+import { publicRecipePipeline } from '../recipes/recipe-visibility.js';
+import {
+  activeAuthorPipeline,
+  activeActor,
+  fail,
+} from '../social/social.policy.js';
 import { moderationReceipt } from '../social/social.dto.js';
 const actions = [
   'recipe_moderation',
   'comment_moderation',
+  'review_moderation',
   'report_resolution',
 ];
 const same = (a, b) => String(a ?? '') === String(b ?? '');
@@ -16,12 +24,18 @@ const uncertain = () =>
 export function createModerationService({
   Recipe,
   Comment,
+  Review,
   Report,
   User,
   AuditLog,
 }) {
-  const model = (kind) =>
-    kind === 'recipe' ? Recipe : kind === 'comment' ? Comment : Report;
+  const models = {
+    recipe: Recipe,
+    comment: Comment,
+    review: Review,
+    report: Report,
+  };
+  const model = (kind) => models[kind];
   const stateField = (kind) =>
     kind === 'recipe' ? 'moderationStatus' : 'status';
   const marker = (kind) =>
@@ -93,28 +107,73 @@ export function createModerationService({
     await clearMarker(row);
     return moderationReceipt(row);
   }
+  const reviewScope = [
+    ...activeAuthorPipeline(User, 'userId'),
+    {
+      $lookup: {
+        from: Recipe.collection.name,
+        localField: 'recipeId',
+        foreignField: '_id',
+        pipeline: [...publicRecipePipeline(User), { $project: { title: 1 } }],
+        as: 'publicRecipe',
+      },
+    },
+    { $unwind: '$publicRecipe' },
+  ];
+  async function canModerateReview(id) {
+    const rows = await boundedAggregate(Review, [
+      { $match: { _id: id, deletedAt: null } },
+      ...reviewScope,
+      { $project: { _id: 1 } },
+      { $limit: 1 },
+    ]);
+    return rows.length === 1;
+  }
   async function executeTarget(row) {
     const Model = model(row.targetType),
       field = stateField(row.targetType);
     let target = await Model.findById(row.targetId).select('+moderationIntent');
     if (same(target?.moderationIntent, row._id)) return applied(row);
+    const review = row.targetType === 'review';
+    if (review && !(await canModerateReview(row.targetId))) {
+      // Another worker may already have applied this same deletion.
+      if (await Model.exists({ _id: row.targetId, moderationIntent: row._id }))
+        return applied(row);
+      const current = await AuditLog.findById(row._id);
+      if (current.outcome === 'applied') return moderationReceipt(current);
+      return conflict(row);
+    }
+    const deletion = row.after.status === 'deleted';
+    const changes = {
+      [field]: deletion ? 'hidden' : row.after.status,
+      moderationIntent: row._id,
+    };
+    if (!review) changes.moderationReason = row.reason;
+    if (deletion) {
+      changes.deletedAt = row.createdAt;
+      changes.adminDeletedAt = row.createdAt;
+      if (row.targetType === 'recipe') {
+        changes.coverImageAssetId = null;
+        changes['steps.$[].imageAssetId'] = null;
+      }
+    }
     const result = await Model.findOneAndUpdate(
       {
         _id: row.targetId,
-        version: row.plan.expectedVersion,
+        ...(review && row.plan.expectedVersion === 0
+          ? { $or: [{ version: 0 }, { version: { $exists: false } }] }
+          : { version: row.plan.expectedVersion }),
         [field]: row.before.status,
         moderationIntent: null,
         deletedAt: null,
         ...(row.targetType === 'recipe'
           ? { creationState: 'complete', publishedAt: { $ne: null } }
-          : { creationState: 'complete' }),
+          : review
+            ? { adminDeletedAt: null }
+            : { creationState: 'complete' }),
       },
       {
-        $set: {
-          [field]: row.after.status,
-          moderationReason: row.reason,
-          moderationIntent: row._id,
-        },
+        $set: changes,
         $inc: { version: 1 },
       },
       { returnDocument: 'after', runValidators: true },
@@ -189,6 +248,7 @@ export function createModerationService({
             status: row.after.status,
             reviewedBy: row.actorId,
             reviewedAt: new Date(),
+            notificationDueAt: new Date(),
             resolutionNote: row.reason,
             resolutionAction: row.plan.resolutionAction,
           },
@@ -254,7 +314,9 @@ export function createModerationService({
     if (
       !target ||
       target.deletedAt ||
-      target.creationState !== 'complete' ||
+      (kind === 'review'
+        ? !(await canModerateReview(target._id))
+        : target.creationState !== 'complete') ||
       (kind === 'recipe' && !target.publishedAt)
     )
       fail(404, 'TARGET_NOT_FOUND', 'Moderation target not found');
@@ -376,5 +438,123 @@ export function createModerationService({
         }
     return result;
   }
-  return { moderate, resolve, reconcile };
+  async function listReviews(actor, { page, limit, status }) {
+    await activeActor(User, actor, true);
+    const match =
+      status === 'deleted'
+        ? { adminDeletedAt: { $type: 'date' } }
+        : status
+          ? { status, deletedAt: null }
+          : {
+              $or: [{ deletedAt: null }, { adminDeletedAt: { $type: 'date' } }],
+            };
+    const [result] = await boundedAggregate(Review, [
+      { $match: match },
+      { $sort: { createdAt: -1, _id: -1 } },
+      ...reviewScope,
+      {
+        $facet: {
+          rows: [
+            { $skip: (page - 1) * limit },
+            { $limit: limit },
+            {
+              $project: {
+                _id: 0,
+                reviewId: '$_id',
+                recipeId: 1,
+                title: '$publicRecipe.title',
+                author: '$publicAuthor.displayName',
+                createdAt: 1,
+                rating: {
+                  $cond: [
+                    { $ifNull: ['$adminDeletedAt', false] },
+                    null,
+                    '$rating',
+                  ],
+                },
+                content: {
+                  $cond: [
+                    { $ifNull: ['$adminDeletedAt', false] },
+                    null,
+                    '$content',
+                  ],
+                },
+                status: {
+                  $cond: [
+                    { $ifNull: ['$adminDeletedAt', false] },
+                    'deleted',
+                    '$status',
+                  ],
+                },
+                version: { $ifNull: ['$version', 0] },
+                processing: {
+                  $ne: [{ $ifNull: ['$moderationIntent', null] }, null],
+                },
+              },
+            },
+          ],
+          count: [{ $count: 'total' }],
+        },
+      },
+    ]);
+    return {
+      data: result.rows,
+      meta: { page, limit, total: result.count[0]?.total ?? 0 },
+    };
+  }
+  async function listRecipes(
+    actor,
+    { page, limit, status, moderationStatus, q },
+  ) {
+    await activeActor(User, actor, true);
+    const match = {
+      publishedAt: { $type: 'date' },
+      deletedAt: null,
+      creationState: 'complete',
+    };
+    if (status) match.status = status;
+    if (moderationStatus) match.moderationStatus = moderationStatus;
+    // Matching newer draft titles would disclose private edits through the result count.
+    if (q) {
+      if (status === 'draft')
+        return { data: [], meta: { page, limit, total: 0 } };
+      match.status = 'published';
+      match.title = { $regex: '^' + escapeRegex(q), $options: 'i' };
+    }
+    const [result] = await boundedAggregate(Recipe, [
+      { $match: match },
+      { $sort: { publishedAt: -1, _id: -1 } },
+      {
+        $facet: {
+          rows: [
+            { $skip: (page - 1) * limit },
+            { $limit: limit },
+            {
+              $project: {
+                _id: 0,
+                recipeId: '$_id',
+                authorId: 1,
+                publishedAt: 1,
+                status: 1,
+                moderationStatus: 1,
+                version: 1,
+                title: {
+                  $cond: [{ $eq: ['$status', 'published'] }, '$title', null],
+                },
+                processing: {
+                  $ne: [{ $ifNull: ['$moderationIntent', null] }, null],
+                },
+              },
+            },
+          ],
+          count: [{ $count: 'total' }],
+        },
+      },
+    ]);
+    return {
+      data: result.rows,
+      meta: { page, limit, total: result.count[0]?.total ?? 0 },
+    };
+  }
+  return { moderate, resolve, reconcile, listRecipes, listReviews };
 }

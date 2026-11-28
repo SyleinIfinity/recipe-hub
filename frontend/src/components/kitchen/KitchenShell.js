@@ -1,6 +1,7 @@
 import { createElement as h, useEffect, useRef, useState } from 'react';
 import { navigationRoutes } from '../../app/registry.js';
 import { Link } from '../../app/router.js';
+import { NotificationBell } from '../../features/community/network.js';
 import { KitchenScene } from './KitchenScene.js';
 import { useRead } from '../../services/api.js';
 import { Icon, IconButton } from '../ui/primitives.js';
@@ -149,7 +150,7 @@ export function AuthShell({ children }) {
     ),
   );
 }
-export function KitchenShell({ children, pathname, auth }) {
+export function KitchenShell({ children, pathname, auth, sessionRevision }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef(null);
   const close = useRef(() => setOpen(false)).current;
@@ -177,6 +178,11 @@ export function KitchenShell({ children, pathname, auth }) {
         h(
           'div',
           { className: 'header-end' },
+          auth.status === 'ready' &&
+            h(NotificationBell, {
+              key: sessionRevision,
+              revision: sessionRevision,
+            }),
           auth.status === 'ready' &&
             h(
               Link,

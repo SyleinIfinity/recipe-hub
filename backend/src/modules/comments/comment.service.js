@@ -76,7 +76,7 @@ export function createCommentService({ Comment, Recipe, User, publication }) {
     }
     const result = await Comment.findOneAndUpdate(
       { _id: row._id, creationState: 'pending', deletedAt: null },
-      { $set: { creationState: 'complete' } },
+      { $set: { creationState: 'complete', notificationDueAt: new Date() } },
       { returnDocument: 'after' },
     );
     await Comment.updateOne(
@@ -96,6 +96,12 @@ export function createCommentService({ Comment, Recipe, User, publication }) {
   }
   return {
     publicComment,
+    async read(id) {
+      const row = await publicComment(id);
+      if (!row)
+        fail(404, 'COMMENT_NOT_FOUND', 'Comment is not publicly available');
+      return row;
+    },
     async create(actor, recipeId, raw, key) {
       const authorId = await activeActor(User, actor),
         input = commentBody.parse(raw);
@@ -140,6 +146,7 @@ export function createCommentService({ Comment, Recipe, User, publication }) {
           creationKey: key,
           creationFingerprint: fingerprint,
           creationState: parent ? 'pending' : 'complete',
+          ...(!parent ? { notificationDueAt: new Date() } : {}),
           ...(parent ? { parentVersion: parent.version } : {}),
         });
       } catch (err) {

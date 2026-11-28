@@ -40,6 +40,29 @@ export function activeAuthorPipeline(
     { $unwind: `$${as}` },
   ];
 }
+export function visibleReviews(User) {
+  return [
+    { $match: { status: 'visible', deletedAt: null } },
+    ...activeAuthorPipeline(User, 'userId'),
+  ];
+}
+export const ratingSummaryStages = () => [
+  {
+    $group: {
+      _id: null,
+      averageRating: { $avg: '$rating' },
+      ratingCount: { $sum: 1 },
+    },
+  },
+  {
+    $project: {
+      _id: 0,
+      averageRating: { $round: ['$averageRating', 2] },
+      ratingCount: 1,
+    },
+  },
+];
+export const emptyRating = { averageRating: null, ratingCount: 0 };
 export const visibleCommentMatch = () => ({
   status: 'visible',
   deletedAt: null,

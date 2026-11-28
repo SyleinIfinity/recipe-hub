@@ -1,3 +1,7 @@
+import {
+  checkCatalogVersion,
+  listAdminCatalog,
+} from '../../shared/catalog-admin.js';
 import { AppError } from '../../shared/errors.js';
 import {
   requireCatalogAdmin,
@@ -6,6 +10,15 @@ import {
 import { escapeRegex } from '../../shared/catalog-normalization.js';
 export function createIngredientService(Ingredient) {
   return {
+    listAdmin(actor, query) {
+      const search = query.q
+        ? { lookupKeys: { $regex: '^' + escapeRegex(query.q) } }
+        : {};
+      return listAdminCatalog(actor, Ingredient, query, search, {
+        normalizedName: 1,
+        _id: 1,
+      });
+    },
     searchCatalog({ q, limit }) {
       const filter = { isActive: true };
       if (q) filter.lookupKeys = { $regex: `^${escapeRegex(q)}` };
@@ -38,6 +51,7 @@ export function createIngredientService(Ingredient) {
       const ingredient = await Ingredient.findById(ingredientId);
       if (!ingredient)
         throw new AppError(404, 'INGREDIENT_NOT_FOUND', 'Ingredient not found');
+      checkCatalogVersion(ingredient, input.version);
       for (const key of ['name', 'aliases', 'defaultUnit', 'group', 'isActive'])
         if (Object.hasOwn(input, key)) ingredient[key] = input[key];
       try {

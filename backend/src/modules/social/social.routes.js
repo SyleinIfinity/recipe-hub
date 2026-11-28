@@ -1,3 +1,5 @@
+import { networkRoutes } from '../network/network.routes.js';
+import { activityQuery } from '../admin/dashboard.js';
 import { Router } from 'express';
 import { validate } from '../../middleware/validate.js';
 import { authorize } from '../../middleware/authenticate.js';
@@ -12,6 +14,10 @@ import {
   recipeParams,
   commentParams,
   reportParams,
+  reviewModerationBody,
+  reviewParams,
+  adminReviewQuery,
+  adminRecipesQuery,
   recipeModerationBody,
   commentModerationBody,
   resolutionBody,
@@ -27,11 +33,19 @@ export function socialRoutes(controller, requireAuth, security) {
     query = (schema) => validate(schema, 'query'),
     body = (schema) => validate(schema),
     key = validate(keyHeaders, 'headers');
+  networkRoutes(router, controller.network, requireAuth, writeLimit);
   router.get(
     '/recipes/:recipeId/reviews',
     params(recipeParams),
     query(socialQuery),
     controller.listReviews,
+  );
+  router.get(
+    '/recipes/:recipeId/my-review',
+    requireAuth,
+    params(recipeParams),
+    query(noQuery),
+    controller.ownReview,
   );
   router.put(
     '/recipes/:recipeId/my-review',
@@ -66,6 +80,12 @@ export function socialRoutes(controller, requireAuth, security) {
     body(commentBody),
     controller.createComment,
   );
+  router.get(
+    '/comments/:commentId',
+    params(commentParams),
+    query(noQuery),
+    controller.readComment,
+  );
   router.patch(
     '/comments/:commentId',
     requireAuth,
@@ -88,6 +108,7 @@ export function socialRoutes(controller, requireAuth, security) {
     requireAuth,
     writeLimit,
     query(noQuery),
+    validate(keyHeaders.partial(), 'headers'),
     body(reportBody),
     controller.createReport,
   );
@@ -106,9 +127,44 @@ export function socialRoutes(controller, requireAuth, security) {
     body(resolutionBody),
     controller.resolveReport,
   );
+  router.get(
+    '/admin/dashboard/summary',
+    ...admin,
+    query(noQuery),
+    controller.dashboardSummary,
+  );
+  router.get(
+    '/admin/dashboard/activity',
+    ...admin,
+    query(activityQuery),
+    controller.dashboardActivity,
+  );
+  router.get(
+    '/admin/recipes',
+    ...admin,
+    query(adminRecipesQuery),
+    controller.listAdminRecipes,
+  );
+  router.get(
+    '/admin/reviews',
+    ...admin,
+    query(adminReviewQuery),
+    controller.listAdminReviews,
+  );
+  router.patch(
+    '/admin/reviews/:reviewId/moderation',
+    ...admin,
+    writeLimit,
+    params(reviewParams),
+    query(noQuery),
+    key,
+    body(reviewModerationBody),
+    controller.moderateReview,
+  );
   router.patch(
     '/admin/recipes/:recipeId/moderation',
     ...admin,
+    writeLimit,
     params(recipeParams),
     query(noQuery),
     key,

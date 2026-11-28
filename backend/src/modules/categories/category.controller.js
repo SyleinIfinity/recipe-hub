@@ -1,6 +1,15 @@
 import { categoryDto } from './category.dto.js';
 export function createCategoryController(service) {
   return {
+    async listAdmin(req, res) {
+      const { rows, meta } = await service.listAdmin(
+        req.actor,
+        req.validated.query,
+      );
+      res
+        .set('Cache-Control', 'private, no-store')
+        .json({ success: true, data: rows.map(categoryDto), meta });
+    },
     async list(req, res) {
       res.json({
         success: true,

@@ -9,13 +9,14 @@ export function createAuditLogModel(connection) {
           'user_status_change',
           'recipe_moderation',
           'comment_moderation',
+          'review_moderation',
           'report_resolution',
         ],
         required: true,
       },
       targetType: {
         type: String,
-        enum: ['user', 'recipe', 'comment', 'report'],
+        enum: ['user', 'recipe', 'comment', 'report', 'review'],
         required: true,
       },
       targetId: { type: mongoose.Schema.Types.ObjectId, required: true },
@@ -27,6 +28,7 @@ export function createAuditLogModel(connection) {
           enum: [
             'active',
             'suspended',
+            'deleted',
             'normal',
             'hidden',
             'visible',
@@ -57,6 +59,7 @@ export function createAuditLogModel(connection) {
     },
     { collection: 'audit_logs', timestamps: true, strict: 'throw' },
   );
+  schema.index({ createdAt: -1, _id: -1 });
   schema.index({ targetId: 1, createdAt: -1 });
   schema.index(
     { operationKey: 1 },

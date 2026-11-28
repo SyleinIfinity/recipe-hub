@@ -9,6 +9,7 @@ import { recipeHref, useRead } from '../services/api.js';
 import { ErrorState, Icon, RecipeImage } from '../components/ui/primitives.js';
 import { RecipePagination } from '../components/ui/RecipePagination.js';
 import { InteractionScope, RecipeActions } from './community/interactions.js';
+import { DecisionDialog, useDecision } from './community/report.js';
 import { RecipeCard } from './recipes.js';
 
 const emptyMessage = {
@@ -23,7 +24,74 @@ const dateFormat = new Intl.DateTimeFormat('vi-VN', {
   year: 'numeric',
 });
 
-function OwnerRecipeRow({ recipe }) {
+function CloneRecipe({ recipe, refresh }) {
+  const [open, setOpen] = useState(false);
+  const job = useDecision({
+    invalidMessage:
+      'Kiểm tra danh mục và nguyên liệu của công thức gốc. Có thể một mục đã ngừng sử dụng.',
+  });
+  const [notice, setNotice] = useState('');
+  function copy() {
+    job.send(
+      '/recipes/' + recipe.recipeId + '/clone',
+      'POST',
+      { version: recipe.version },
+      (data) => {
+        if (/^[a-f0-9]{24}$/i.test(data?.recipeId))
+          navigate('/my/recipes/' + data.recipeId + '/edit');
+      },
+      () => {
+        setOpen(false);
+        refresh(
+          'Phiên bản nguồn đã thay đổi. Kiểm tra lại công thức trước khi sao chép.',
+        );
+      },
+    );
+  }
+  return h(
+    'div',
+    null,
+    h(
+      'button',
+      { type: 'button', className: 'text-link', onClick: () => setOpen(true) },
+      'Sao chép',
+    ),
+    notice && h('small', { role: 'status' }, notice),
+    open &&
+      h(
+        DecisionDialog,
+        {
+          title: 'Sao chép thành bản nháp',
+          locked: job.pending,
+          onClose: () => {
+            if (job.uncertain)
+              setNotice(
+                'Chưa xác nhận bản sao. Mở lại để kiểm tra cùng yêu cầu.',
+              );
+            setOpen(false);
+          },
+        },
+        h('p', null, recipe.title || 'Bản nháp chưa có tên'),
+        h(
+          'p',
+          null,
+          'Bản nháp mới giữ nội dung, nguyên liệu và các bước nấu. Bạn có thể thêm lại ảnh trong trình biên tập.',
+        ),
+        job.message && h('p', { role: 'status' }, job.message),
+        h(
+          'button',
+          { className: 'button', disabled: job.pending, onClick: copy },
+          job.pending
+            ? 'Đang sao chép…'
+            : job.uncertain
+              ? 'Kiểm tra lại yêu cầu'
+              : 'Tạo bản sao',
+        ),
+      ),
+  );
+}
+
+function OwnerRecipeRow({ recipe, refresh }) {
   const hidden = recipe.moderationStatus === 'hidden';
   const published = recipe.status === 'published';
   const date = published ? recipe.publishedAt : recipe.updatedAt;
@@ -52,6 +120,13 @@ function OwnerRecipeRow({ recipe }) {
             ? 'Đang công khai'
             : 'Bản nháp',
       ),
+      hidden &&
+        h(
+          'p',
+          null,
+          recipe.ownerModerationFeedback ||
+            'Món tạm ẩn khỏi cộng đồng. Chỉ quản trị viên có thể khôi phục trạng thái hiển thị.',
+        ),
     ),
     date &&
       Number.isFinite(Date.parse(date)) &&
@@ -62,14 +137,19 @@ function OwnerRecipeRow({ recipe }) {
           dateFormat.format(new Date(date)),
       ),
     h(
-      Link,
-      {
-        href: '/my/recipes/' + recipe.recipeId + '/edit',
-        className: 'text-link',
-        'aria-label': (hidden ? 'Quản lý ' : 'Chỉnh sửa ') + title,
-      },
-      h(Icon, { name: hidden ? 'book' : 'edit', size: 16 }),
-      hidden ? 'Quản lý' : 'Chỉnh sửa',
+      'div',
+      { className: 'owner-row-actions' },
+      h(
+        Link,
+        {
+          href: '/my/recipes/' + recipe.recipeId + '/edit',
+          className: 'text-link',
+          'aria-label': (hidden ? 'Quản lý ' : 'Chỉnh sửa ') + title,
+        },
+        h(Icon, { name: hidden ? 'book' : 'edit', size: 16 }),
+        hidden ? 'Quản lý' : 'Chỉnh sửa',
+      ),
+      !hidden && h(CloneRecipe, { recipe, refresh }),
     ),
   );
 }
@@ -79,6 +159,7 @@ export function MyRecipes({ session, search }) {
   const { tab, page } = location ?? {};
   const owned = tab === 'published' || tab === 'draft';
   const [reload, setReload] = useState(0);
+  const [notice, setNotice] = useState('');
   const params = new URLSearchParams({ page: String(page), limit: '20' });
   if (owned) {
     params.set('status', tab);
@@ -159,7 +240,16 @@ export function MyRecipes({ session, search }) {
     content = h(
       'ul',
       { className: 'owner-list' },
-      rows.map((recipe) => h(OwnerRecipeRow, { key: recipe.recipeId, recipe })),
+      rows.map((recipe) =>
+        h(OwnerRecipeRow, {
+          key: recipe.recipeId,
+          recipe,
+          refresh: (msg) => {
+            setNotice(msg);
+            retry();
+          },
+        }),
+      ),
     );
   } else {
     content = h(
@@ -214,6 +304,7 @@ export function MyRecipes({ session, search }) {
     valid &&
       meta.total > 0 &&
       h('p', { className: 'library-total' }, meta.total + ' công thức'),
+    notice && h('p', { role: 'status' }, notice),
     content,
     valid &&
       page <= lastPage &&

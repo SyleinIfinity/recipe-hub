@@ -1,11 +1,20 @@
-import { createElement as h, useEffect, useId, useRef, useState } from 'react';
+import { ReportAction } from './report.js';
+import { CommentDrafts, useCommentDraft } from './comment-drafts.js';
+import {
+  createElement as h,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import { Link } from '../../app/router.js';
 import {
   ApiError,
   profileHref,
   recipeHref,
   requestApi,
-  useRead,
 } from '../../services/api.js';
 import { Button, ErrorState } from '../../components/ui/primitives.js';
 import { confirmResponse } from '../account/forms.js';
@@ -69,21 +78,24 @@ function textError(text) {
   return '';
 }
 
-function Composer({ recipeId, parentId, comment, page, onDone, onCancel }) {
+function Composer({
+  recipeId,
+  parentId,
+  comment,
+  onDone,
+  onCancel,
+  onUnavailable,
+}) {
   const id = useId();
-  const [text, setText] = useState(comment?.content || '');
-  const [version, setVersion] = useState(comment?.version);
-  const [state, setState] = useState({ status: 'idle' });
+  const [entry, state] = useCommentDraft(recipeId, parentId, comment);
+  const { text, version, snapshot } = state;
+  const patch = entry.set;
   const [errorText, setErrorText] = useState('');
-  const [snapshot, setSnapshot] = useState(null);
-  const input = useRef(null),
-    intent = useRef(null),
-    active = useRef(null);
+  const input = useRef(null);
+  useEffect(() => entry.onConfirmed(onDone), [entry, onDone]);
   useEffect(() => {
     if (parentId || comment) input.current?.focus();
-    return () => active.current?.abort();
   }, [parentId, comment?.commentId]);
-
   const editing = Boolean(comment);
   const label = editing
     ? 'Nội dung chỉnh sửa'
@@ -96,26 +108,37 @@ function Composer({ recipeId, parentId, comment, page, onDone, onCancel }) {
       ? 'Gửi phản hồi'
       : 'Gửi bình luận';
   const pending = state.status === 'pending';
-  const uncertain = state.error?.mutationOutcomeUncertain === true;
+  const uncertain =
+    state.error?.mutationOutcomeUncertain === true ||
+    Boolean(state.intent?.uncertain);
 
   async function checkVersion(signal) {
     try {
-      const latest = await requestApi(
-        pagePath(recipeId, comment.parentId, page),
-        { signal, contextSensitive: true },
-      );
+      const latest = await requestApi('/comments/' + comment.commentId, {
+        signal,
+        contextSensitive: true,
+      });
       if (signal.aborted) return;
-      const row = latest?.data?.find(
-        (item) => item.commentId === comment.commentId,
-      );
-      setSnapshot(row ? { row } : { missing: true });
-    } catch {
-      if (!signal.aborted) setSnapshot({ error: true });
+      const row = latest?.data;
+      if (
+        row?.commentId !== comment.commentId ||
+        row.recipeId !== recipeId ||
+        !Number.isSafeInteger(row.version)
+      )
+        throw new Error('Invalid comment');
+      patch({ snapshot: { row } });
+    } catch (error) {
+      if (!signal.aborted) {
+        const missing = [401, 403, 404].includes(error.status);
+        patch({ snapshot: missing ? { missing: true } : { error: true } });
+        if (missing) onUnavailable?.('Bình luận không còn khả dụng.');
+      }
     }
   }
   async function submit(e) {
     e.preventDefault();
-    if (active.current || state.status === 'conflict') return;
+    if (entry.controller || ['conflict', 'unavailable'].includes(state.status))
+      return;
     const invalid = textError(text);
     setErrorText(invalid);
     if (invalid) {
@@ -124,21 +147,24 @@ function Composer({ recipeId, parentId, comment, page, onDone, onCancel }) {
     }
     const content = text.normalize('NFC').trim();
     const controller = new AbortController();
-    active.current = controller;
-    setState({ status: 'pending' });
+    entry.controller = controller;
+    patch({ status: 'pending', error: null });
     try {
-      if (!editing && intent.current?.content !== content)
-        intent.current = { key: crypto.randomUUID(), content };
+      if (!editing && !entry.get().intent)
+        patch({
+          intent: {
+            key: crypto.randomUUID(),
+            body: { content, parentId: parentId || null },
+          },
+        });
       const result = await requestApi(
         editing
           ? '/comments/' + comment.commentId
           : '/recipes/' + recipeId + '/comments',
         {
           method: editing ? 'PATCH' : 'POST',
-          body: editing
-            ? { content, version }
-            : { content, parentId: parentId || null },
-          idempotencyKey: editing ? undefined : intent.current.key,
+          body: editing ? { content, version } : entry.get().intent.body,
+          idempotencyKey: editing ? undefined : entry.get().intent.key,
           signal: controller.signal,
         },
       );
@@ -155,29 +181,52 @@ function Composer({ recipeId, parentId, comment, page, onDone, onCancel }) {
           mutationOutcomeUncertain: true,
         });
       }
-      intent.current = null;
-      setText('');
-      setState({ status: 'idle' });
-      onDone();
+      patch({
+        intent: null,
+        text: '',
+        modified: false,
+        status: 'idle',
+        error: null,
+        snapshot: null,
+      });
+      entry.confirm(recipeId);
     } catch (error) {
       if (controller.signal.aborted) return;
-      if (editing && (error.status === 409 || error.mutationOutcomeUncertain)) {
-        setState({ status: 'conflict', error });
+      if (
+        error.status === 404 ||
+        ['INVALID_PARENT', 'COMMENT_CREATE_UNAVAILABLE'].includes(error.code)
+      ) {
+        patch({ status: 'unavailable', error, snapshot: null });
+        onUnavailable?.('Nội dung thảo luận đã thay đổi.');
+      } else if (
+        editing &&
+        (error.status === 409 || error.mutationOutcomeUncertain)
+      ) {
+        patch({ status: 'conflict', error });
         await checkVersion(controller.signal);
       } else {
-        setState({ status: 'error', error });
+        const frozen = entry.get().intent;
+        patch({
+          status: 'error',
+          error,
+          intent:
+            frozen && (error.mutationOutcomeUncertain || frozen.uncertain)
+              ? { ...frozen, uncertain: true }
+              : null,
+        });
       }
     } finally {
-      active.current = null;
+      entry.controller = null;
+      entry.release();
     }
   }
   function retryVersion() {
-    if (active.current) return;
+    if (entry.controller) return;
     const controller = new AbortController();
-    active.current = controller;
-    setSnapshot(null);
+    entry.controller = controller;
+    patch({ snapshot: null });
     checkVersion(controller.signal).finally(() => {
-      active.current = null;
+      entry.controller = null;
     });
   }
   return h(
@@ -190,12 +239,16 @@ function Composer({ recipeId, parentId, comment, page, onDone, onCancel }) {
       value: text,
       rows: 2,
       maxLength: 1500,
+      placeholder: 'Viết trên một dòng…',
       readOnly: pending || (uncertain && !editing),
       required: true,
       'aria-invalid': Boolean(errorText),
       'aria-describedby': errorText ? id + '-error' : undefined,
       onChange: (e) => {
-        setText(e.target.value);
+        patch({
+          text: e.target.value,
+          modified: e.target.value !== (comment?.content || ''),
+        });
         setErrorText('');
       },
     }),
@@ -204,6 +257,34 @@ function Composer({ recipeId, parentId, comment, page, onDone, onCancel }) {
         'p',
         { id: id + '-error', role: 'alert', className: 'form-error' },
         errorText,
+      ),
+    state.status === 'unavailable' &&
+      h(
+        'div',
+        { className: 'comment-conflict', role: 'alert' },
+        h(
+          'p',
+          null,
+          'Bình luận hoặc công thức không còn khả dụng. Bạn có thể sao chép phần đang soạn.',
+        ),
+        !editing &&
+          !parentId &&
+          state.error?.code !== 'RECIPE_NOT_FOUND' &&
+          h(
+            Button,
+            {
+              className: 'button-secondary',
+              onClick: () =>
+                patch({
+                  intent: null,
+                  status: 'idle',
+                  text: '',
+                  modified: false,
+                  error: null,
+                }),
+            },
+            'Bắt đầu bình luận khác',
+          ),
       ),
     state.status === 'error' &&
       (uncertain
@@ -238,9 +319,12 @@ function Composer({ recipeId, parentId, comment, page, onDone, onCancel }) {
                 {
                   className: 'button-secondary',
                   onClick: () => {
-                    setVersion(snapshot.row.version);
-                    setSnapshot(null);
-                    setState({ status: 'idle' });
+                    patch({
+                      version: snapshot.row.version,
+                      snapshot: null,
+                      status: 'idle',
+                      error: null,
+                    });
                     input.current?.focus();
                   },
                 },
@@ -248,7 +332,11 @@ function Composer({ recipeId, parentId, comment, page, onDone, onCancel }) {
               ),
             )
           : snapshot?.missing
-            ? h('p', null, 'Bình luận hiện không xuất hiện trên trang này.')
+            ? h(
+                'p',
+                null,
+                'Bình luận không còn khả dụng. Bạn có thể sao chép phần đang soạn.',
+              )
             : snapshot?.error
               ? h(
                   Button,
@@ -268,11 +356,15 @@ function Composer({ recipeId, parentId, comment, page, onDone, onCancel }) {
             disabled: pending,
             onClick: onCancel,
           },
-          'Hủy',
+          'Đóng',
         ),
       h(
         Button,
-        { type: 'submit', disabled: pending || state.status === 'conflict' },
+        {
+          type: 'submit',
+          disabled:
+            pending || ['conflict', 'unavailable'].includes(state.status),
+        },
         pending ? 'Đang gửi…' : submitLabel,
       ),
     ),
@@ -283,7 +375,6 @@ function CommentRow({
   row,
   recipe,
   session,
-  page,
   revision,
   changed,
   openThreads,
@@ -388,6 +479,12 @@ function CommentRow({
             { type: 'button', disabled: mode !== null, onClick: remove },
             mode === 'removing' ? 'Đang xóa…' : 'Xóa',
           ),
+        !own &&
+          h(ReportAction, {
+            targetType: 'comment',
+            targetId: row.commentId,
+            session,
+          }),
         row.replyCount > 0 &&
           h(
             'button',
@@ -409,11 +506,11 @@ function CommentRow({
           recipeId: recipe.recipeId,
           comment: mode === 'edit' ? row : null,
           parentId: mode === 'reply' ? row.commentId : row.parentId,
-          page,
           onCancel: cancel,
+          onUnavailable: changed,
           onDone: () => {
             if (mode === 'reply') toggleThread(row.commentId, true);
-            setMode(null);
+            cancel();
             changed(
               mode === 'reply' ? 'Đã gửi phản hồi.' : 'Đã lưu bình luận.',
             );
@@ -442,41 +539,69 @@ function CommentPages({
   changed,
   openThreads,
   toggleThread,
-  page = 1,
+  onAvailability,
 }) {
-  const [more, setMore] = useState(false),
-    [retry, setRetry] = useState(0);
-  const result = useRead(
-    pagePath(recipe.recipeId, parentId, page),
-    revision + '-' + retry,
-  );
-  if (result.status === 'loading')
-    return h(
-      'p',
-      { role: 'status', className: 'comment-status' },
-      parentId ? 'Đang tải phản hồi…' : 'Đang tải bình luận…',
-    );
-  if (
-    result.status === 'error' ||
-    !Array.isArray(result.body?.data) ||
-    !Number.isSafeInteger(result.body?.meta?.total)
-  )
-    return h(ErrorState, {
-      error: result.error,
-      onRetry: () => setRetry((v) => v + 1),
-      title: parentId
-        ? 'Không tải được phản hồi.'
-        : 'Không tải được bình luận.',
-    });
-  const { data, meta } = result.body;
-  if (data.length === 0)
-    return page === 1 && !parentId
-      ? h('p', { className: 'comment-status' }, 'Chưa có bình luận nào.')
-      : null;
+  const [count, setCount] = useState(1);
+  const [retry, setRetry] = useState(0);
+  const previousPages = useRef(null);
+  const [result, setResult] = useState({ rows: null, status: 'loading' });
+  useEffect(() => {
+    const reader = new AbortController();
+    async function read() {
+      const previous = previousPages.current;
+      const append =
+        previous &&
+        previous.revision === revision &&
+        previous.retry === retry &&
+        count === previous.count + 1;
+      setResult((old) => ({
+        ...old,
+        status: append ? 'loading_more' : old.rows ? 'refreshing' : 'loading',
+        error: null,
+      }));
+      try {
+        const rows = new Map(append ? previous.rows : []);
+        let total = 0;
+        let page = append ? count : 1;
+        do {
+          const body = await requestApi(
+            pagePath(recipe.recipeId, parentId, page),
+            { signal: reader.signal, contextSensitive: true },
+          );
+          if (reader.signal.aborted) return;
+          if (
+            !Array.isArray(body?.data) ||
+            !Number.isSafeInteger(body.meta?.total)
+          )
+            throw new ApiError(0, 'INVALID_RESPONSE');
+          total = body.meta.total;
+          for (const row of body.data) rows.set(row.commentId, row);
+          page++;
+        } while (page <= count && (page - 1) * pageSize < total);
+        previousPages.current = { rows, count, revision, retry };
+        setResult({ rows: [...rows.values()], total, status: 'ready' });
+        onAvailability?.(true);
+      } catch (error) {
+        if (reader.signal.aborted) return;
+        const denied = [401, 403, 404].includes(error.status);
+        if (denied) {
+          previousPages.current = null;
+          onAvailability?.(false);
+        }
+        setResult((old) => ({
+          ...old,
+          rows: denied ? null : old.rows,
+          status: 'error',
+          error,
+        }));
+      }
+    }
+    read();
+    return () => reader.abort();
+  }, [recipe.recipeId, parentId, count, retry, revision, onAvailability]);
   const props = {
     recipe,
     session,
-    page,
     revision,
     changed,
     openThreads,
@@ -485,19 +610,52 @@ function CommentPages({
   return h(
     'div',
     { className: parentId ? 'comment-replies' : 'comment-roots' },
-    h(
-      'ul',
-      { className: 'comment-list' },
-      data.map((row) => h(CommentRow, { ...props, key: row.commentId, row })),
-    ),
-    page * pageSize < meta.total &&
-      (more
-        ? h(CommentPages, { ...props, parentId, page: page + 1 })
-        : h(
-            Button,
-            { className: 'button-secondary', onClick: () => setMore(true) },
-            parentId ? 'Tải thêm phản hồi' : 'Tải thêm bình luận',
-          )),
+    result.status === 'loading' &&
+      h(
+        'p',
+        { role: 'status' },
+        parentId ? 'Đang tải phản hồi…' : 'Đang tải bình luận…',
+      ),
+    result.status === 'refreshing' &&
+      h(
+        'p',
+        { role: 'status', className: 'comment-status' },
+        'Đang cập nhật thảo luận…',
+      ),
+    result.status === 'error' &&
+      h(ErrorState, {
+        error: result.error,
+        title: result.rows
+          ? 'Danh sách đang hiển thị chưa được cập nhật.'
+          : 'Không tải được bình luận.',
+        onRetry: () => setRetry((v) => v + 1),
+      }),
+    result.rows?.length > 0 &&
+      h(
+        'ul',
+        { className: 'comment-list' },
+        result.rows.map((row) =>
+          h(CommentRow, { ...props, key: row.commentId, row }),
+        ),
+      ),
+    result.rows?.length === 0 &&
+      !parentId &&
+      h('p', { className: 'comment-status' }, 'Chưa có bình luận nào.'),
+    count * pageSize < result.total &&
+      result.rows &&
+      h(
+        Button,
+        {
+          className: 'button-secondary',
+          disabled: result.status !== 'ready',
+          onClick: () => setCount((v) => v + 1),
+        },
+        result.status === 'loading_more'
+          ? 'Đang tải thêm…'
+          : parentId
+            ? 'Tải thêm phản hồi'
+            : 'Tải thêm bình luận',
+      ),
   );
 }
 
@@ -505,6 +663,22 @@ function Discussion({ recipe, session, onChanged }) {
   const [revision, setRevision] = useState(0),
     [notice, setNotice] = useState('');
   const [openThreads, setOpenThreads] = useState(() => new Set());
+  const [available, setAvailable] = useState(true);
+  const drafts = useContext(CommentDrafts);
+  useEffect(
+    () =>
+      drafts?.onDetachedConfirmation((id) => {
+        if (id === recipe.recipeId) setRevision((n) => n + 1);
+      }),
+    [drafts, recipe.recipeId],
+  );
+  const availability = useCallback(
+    (allowed) => {
+      if (!allowed) drafts?.forgetRecipe(recipe.recipeId);
+      setAvailable(allowed);
+    },
+    [drafts, recipe.recipeId],
+  );
   const heading = useId();
   const guest = session?.status === 'guest' || session?.status === 'expired';
   function toggleThread(id, open) {
@@ -524,10 +698,12 @@ function Discussion({ recipe, session, onChanged }) {
     'section',
     { className: 'comment-section', 'aria-labelledby': heading },
     h('h2', { id: heading }, 'Bình luận'),
-    session?.status === 'authenticated' &&
+    available &&
+      session?.status === 'authenticated' &&
       h(Composer, {
         recipeId: recipe.recipeId,
         onDone: () => changed('Đã gửi bình luận.'),
+        onUnavailable: changed,
       }),
     guest &&
       h(
@@ -549,6 +725,7 @@ function Discussion({ recipe, session, onChanged }) {
     h('p', { role: 'status', className: 'comment-notice' }, notice),
     h(CommentPages, {
       parentId: null,
+      onAvailability: availability,
       recipe,
       session,
       revision,

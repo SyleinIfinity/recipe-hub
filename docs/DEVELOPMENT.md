@@ -53,3 +53,5 @@ Trong cấu hình fake offline, dùng UI tạo tài khoản và công thức vă
 | SMTP connect          | Khi được cấp phép, `npm run smtp:verify -w backend -- --connect` xác minh kết nối, không gửi thư. Inbox và luồng link cần evidence riêng.           |
 
 Với external timeout, ghi operation, thời gian, mã lỗi đã lọc và mức xác minh. Chỉ retry hữu hạn cho tác vụ an toàn và idempotent. Với kết quả ghi chưa rõ, đối soát thay vì phát lại mù. [Quyết định DEC-BE12-002](archive/README.md#các-mốc-và-tài-liệu-thay-thế)
+
+Lệnh `node backend/scripts/social-reconcile.js --limit 20` từ root thống kê các intent bình luận, kiểm duyệt và trạng thái tài khoản cần đối soát trong database được cấu hình. Chạy mặc định là dry-run. `--apply` mới ghi. Quyết định tài khoản cũ thiếu version không đủ bằng chứng để CLI phát lại.

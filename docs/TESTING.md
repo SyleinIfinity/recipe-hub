@@ -62,3 +62,11 @@ Config phục vụ bản lịch sử ở cổng 5176. Kịch bản kiểm cùng 
 ### Hành trình cộng đồng
 
 Chạy `npx playwright test e2e/community.spec.js` trên database test. Hai browser context dùng tài khoản synthetic riêng. Harness chạy API thực với transport Cloudinary stub. Ảnh fixture, ảnh chụp các kích thước, trạng thái tương tác sau reload và preview cục bộ được kiểm tra trong cùng hành trình. Có thể đặt `RECIPE_TEST_PHOTO` là đường dẫn ảnh món kiểm thử trên máy. CI dùng ảnh tạo offline. Hành trình còn mở hai tab soạn để kiểm tra CAS, xác minh nội dung riêng trước khi lưu, thu hồi quyền đọc ảnh giữa hai lần xuất bản và kiểm tra các quan hệ sau khi thay ảnh.
+
+Trong cùng hành trình, Firefox bỏ phản hồi POST sau khi API đã ghi bình luận vào MongoDB. Test đóng/mở thảo luận, gửi lại và đối chiếu key cùng số document. Bộ [test Community](../frontend/tests/community.test.js) kiểm tra dịch trang, giữ nội dung trả lời/chỉnh sửa và đổi phiên. Bộ [test editor](../frontend/tests/editor.test.js) kiểm tra lựa chọn phiên bản, nhóm nguyên liệu/bước và số lần gửi PATCH.
+
+[Hành trình Firefox quản trị](../e2e/social.spec.js) dùng tài khoản synthetic để gửi, xử lý báo cáo, đổi trạng thái tài khoản và kiểm tra phiên cũ. [Suite auth](../backend/tests/integration/auth.test.js) kiểm tra CAS, retry sau lỗi ghi audit, tài khoản legacy và projection nhật ký. [Suite social](../backend/tests/integration/social.test.js) đối chiếu điểm thẻ món, phân phối sao và report replay sau khi có quyết định.
+
+Suite catalog kiểm tra phân trang admin, mục inactive, quyền đọc, xung đột alias và hai thao tác cùng sửa document thiếu version cũ. Firefox tạo danh mục, vô hiệu hóa, tạo nguyên liệu và tìm lại bằng bí danh sau reload. [Integration](../backend/tests/integration/catalog.test.js) · [E2E](../e2e/account.spec.js)
+
+Suite social kiểm tra kiểm duyệt đánh giá legacy thiếu version, khôi phục audit sau lỗi finalize và ngăn tạo lại đánh giá đã bị quản trị viên xóa. Test xóa mềm công thức kiểm tra quyền đọc ảnh ngay sau CAS và thời hạn thu hồi của provider giả sau đối soát.

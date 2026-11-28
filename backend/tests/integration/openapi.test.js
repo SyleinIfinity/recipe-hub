@@ -243,6 +243,11 @@ it('DOC-09..16 success responses for every live operation conform to schemas', a
       name: `${prefix} ${kind}`,
     });
     expect(created.status).toBe(201);
+    contract(
+      'get',
+      `/api/v1/admin/${kind}`,
+      await admin.get(`/api/v1/admin/${kind}`),
+    );
     contract('get', `/api/v1/${kind}`, await user.get(`/api/v1/${kind}`));
     expect(
       (
@@ -450,11 +455,48 @@ it('DOC-09..16 success responses for every live operation conform to schemas', a
     { version: 0, title: 'Món đang đăng' },
     '/api/v1/recipes/{recipeId}/published-content',
   );
+  contract(
+    'get',
+    '/api/v1/admin/audit-logs',
+    await admin.get('/api/v1/admin/audit-logs'),
+  );
+  contract(
+    'get',
+    '/api/v1/admin/recipes',
+    await admin.get('/api/v1/admin/recipes'),
+  );
+  contract(
+    'get',
+    '/api/v1/admin/dashboard/summary',
+    await admin.get('/api/v1/admin/dashboard/summary'),
+  );
+  contract(
+    'get',
+    '/api/v1/admin/dashboard/activity',
+    await admin
+      .get('/api/v1/admin/dashboard/activity')
+      .query({ from: '2025-01-01T00:00:00Z', to: '2025-01-02T00:00:00Z' }),
+  );
+  contract(
+    'get',
+    '/api/v1/admin/reviews',
+    await admin.get('/api/v1/admin/reviews'),
+  );
   const socialOperations = [
+    [
+      'patch',
+      `/api/v1/admin/reviews/${rid}/moderation`,
+      '/api/v1/admin/reviews/{reviewId}/moderation',
+    ],
     [
       'get',
       `/api/v1/recipes/${rid}/reviews`,
       '/api/v1/recipes/{recipeId}/reviews',
+    ],
+    [
+      'get',
+      `/api/v1/recipes/${rid}/my-review`,
+      '/api/v1/recipes/{recipeId}/my-review',
     ],
     [
       'put',
@@ -476,6 +518,7 @@ it('DOC-09..16 success responses for every live operation conform to schemas', a
       `/api/v1/recipes/${rid}/comments`,
       '/api/v1/recipes/{recipeId}/comments',
     ],
+    ['get', `/api/v1/comments/${rid}`, '/api/v1/comments/{commentId}'],
     ['patch', `/api/v1/comments/${rid}`, '/api/v1/comments/{commentId}'],
     ['delete', `/api/v1/comments/${rid}`, '/api/v1/comments/{commentId}'],
     ['post', '/api/v1/reports', '/api/v1/reports'],
@@ -505,7 +548,7 @@ it('DOC-09..16 success responses for every live operation conform to schemas', a
     '/api/v1/users/{userId}/avatar/{assetId}',
     await request(app).get(`/api/v1/users/${userId}/avatar/${rid}`),
   );
-  expect(covered.size).toBe(60);
+  expect(covered.size).toBe(70);
 });
 it('DOC-16/19/20 actual CSRF, permission, expiry and validation error contracts', async () => {
   const guest = request.agent(app);

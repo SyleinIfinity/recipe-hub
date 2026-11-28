@@ -18,7 +18,8 @@ Xem [Security](SECURITY.md) về cookie, ràng buộc origin, session revocation
 - Danh sách công thức công khai dùng `page` và `limit`, mặc định 1 và 20, tối đa 100 món/trang. Sort `publishedAt` hoặc `-publishedAt` có tie-break theo ID. Query hỗ trợ `q`, category ID, tag, difficulty, `maxMinutes` và danh sách `ingredientIds` kết hợp `ingredientMatch=any|all`. Tìm món theo token chính xác kiểu AND, không phân biệt dấu. Tìm **catalog** dùng prefix theo validator riêng. Danh sách ingredient có limit và không có `meta.total`.
 - Danh sách của chủ sở hữu mặc định lấy nháp. `status=published` lấy món đã đăng, `status=all` lấy cả hai. Hồ sơ tác giả chỉ liệt kê món công khai, theo ngày đăng đầu tiên.
 - Favorites ghi nhận lượt thích. Bookmarks lưu món riêng cho từng tài khoản. Hai quan hệ độc lập. Batch `recipe-interactions` nhận tối đa 100 ID cách nhau bằng dấu phẩy và bỏ qua món ngoài phạm vi công khai. Thẻ món và chi tiết trả `interactionSummary` với lượt thích của tài khoản active và số bình luận hiển thị, gồm cả phản hồi.
-- Danh sách bình luận mặc định trả dạng phẳng. Dùng `scope=roots` để lấy cha cùng `replyCount`, hoặc `scope=replies&parentId=…` để phân trang riêng từng nhóm phản hồi.
+- Danh sách review trả phân bố từ 1 đến 5 sao cùng điểm trung bình và tổng của toàn bộ đánh giá hiển thị. Thẻ món và chi tiết trả `ratingSummary`, làm tròn điểm đến hai chữ số thập phân. GET `my-review` chỉ trả trạng thái của phiên hiện tại trên món công khai. `none` là chưa đánh giá, `active` có số sao và nhận xét, `deleted` là người dùng đã xóa, `restricted` giữ quyết định kiểm duyệt kể cả sau khi xóa.
+- Danh sách bình luận mặc định trả dạng phẳng. Dùng `scope=roots` để lấy cha cùng `replyCount`, hoặc `scope=replies&parentId=…` để phân trang riêng từng nhóm phản hồi. Khi sửa gặp 409, đọc trực tiếp theo commentId để đối chiếu content và version. API trả 404 nếu bình luận, cha hoặc món mất quyền hiển thị.
 
 Ví dụ đọc công khai:
 
@@ -33,8 +34,22 @@ curl -sS -G 'http://127.0.0.1:3000/api/v1/recipes' \
 Chủ sở hữu cập nhật món đang đăng qua `published-content` với version. Mọi thay đổi phải giữ công thức đủ điều kiện xuất bản và giữ nguyên asset ở từng vị trí. Thay ảnh cần ngừng xuất bản. Sau lỗi version hoặc kết quả chưa xác định, đối chiếu lại owner detail.
 
 - **Idempotency.** Những operation được contract đánh dấu bắt buộc `Idempotency-Key` UUID v4, gồm tạo recipe, upload ảnh, tạo comment và thao tác moderation/report resolution. Giữ cùng key và payload cho cùng thao tác khi cần kiểm tra kết quả chưa rõ. Khi đổi intent, tạo key mới. Dùng status/receipt hoặc đọc resource để xác minh kết quả theo từng operation.
-- **Optimistic concurrency.** Các ghi cần CAS nhận version hiện hành theo schema. Recipe edit/publish/unpublish dùng version của công thức. DELETE công thức chỉ áp dụng cho bản nháp và service kiểm tra trạng thái hiện hành. Profile đổi avatar dùng `mediaVersion` độc lập. Khi 409 stale, đọc lại dữ liệu và cho người dùng rà soát trước khi gửi thay đổi.
+- **Optimistic concurrency.** Các ghi cần CAS nhận version hiện hành theo schema. Recipe edit/publish/unpublish dùng version của công thức. DELETE công thức của tác giả chỉ áp dụng cho bản nháp và service kiểm tra trạng thái hiện hành. Profile đổi avatar dùng `mediaVersion` độc lập. Khi 409 stale, đọc lại dữ liệu và cho người dùng rà soát trước khi gửi thay đổi.
 - **Multipart.** Upload có session, CSRF, idempotency key, một part `file` và `purpose` (avatar, recipe_cover hoặc recipe_step). Browser dùng `FormData` để tự đặt multipart boundary. Asset tạm trả `assetId`; Save gắn asset vào recipe hoặc profile. [Media lifecycle](MEDIA.md)
+
+Khi gửi báo cáo, client có thể gửi `Idempotency-Key` UUIDv4. Cùng tài khoản, key và payload chuẩn hóa trả lại báo cáo ban đầu cùng trạng thái hiện tại, kể cả khi đã xử lý. Thay payload với cùng key trả 409. Client cũ bỏ header vẫn được bảo vệ khỏi báo cáo pending trùng cho cùng target.
+
+Admin lọc tài khoản theo status, role và tiền tố tên/email. Khi đổi trạng thái, giao diện gửi `version` của tài khoản và `Idempotency-Key` của quyết định. Cùng key/payload có thể đọc lại kết quả. Nếu đã có quyết định mới hơn, server trả 409 và giữ trạng thái mới. Client cũ có thể bỏ hai tham số. Nhật ký chỉ đọc, có phân trang, giới hạn 100 dòng/trang và lọc theo actor, target, loại thao tác, outcome, khoảng thời gian tạo [from, to).
+
+Dashboard phân biệt tổng hiện tại và lịch sự kiện. `/admin/dashboard/summary` đếm tài khoản, các công thức đã tạo xong (tổng gồm cả xóa mềm), báo cáo, catalog và quan hệ Like/Save đang lưu. Số món công khai và tối đa 20 danh mục có nhiều món nhất dùng policy public. Bình luận gồm cả reply đủ điều kiện. Số liệu đọc từ nhiều collection trong cùng request và có thể phản ánh các thời điểm khác nhau khi có ghi đồng thời.
+
+`/admin/dashboard/activity` nhận `from`, `to` theo khoảng nửa mở, tối đa 366 ngày, `granularity` (day/week/month) và `timezone`. Mỗi kỳ có sự kiện trả số đăng ký, lần đầu xuất bản, báo cáo vừa gửi, báo cáo đã xử lý và quyết định audit mới ghi. Tuần bắt đầu thứ Hai. Ngày tạo audit tính cả quyết định còn pending. Thay đổi nội dung hoặc xuất bản lại không tạo lần xuất bản đầu mới.
+
+Quản trị viên dùng PATCH `/admin/recipes/{recipeId}/moderation` với `status: deleted` để xóa mềm bài từng đăng. Khi cần xử lý đánh giá, GET `/admin/reviews` cho phép lọc visible/hidden/deleted. PATCH `/admin/reviews/{reviewId}/moderation` nhận một trong ba trạng thái trên, version, lý do và Idempotency-Key. Chỉ khởi tạo quyết định khi món công khai và reviewer active. Xóa đánh giá theo quyết định quản trị giữ dấu xóa riêng. Reviewer tự xóa vẫn dùng DELETE my-review. Mọi replay của quyết định dùng lại key và payload ban đầu.
+
+Danh sách công thức quản trị lọc theo trạng thái xuất bản và kiểm duyệt. Món chưa từng đăng không xuất hiện. Với bài đã ngừng đăng, tìm tên và số kết quả cũng loại bỏ nội dung tiêu đề riêng tư.
+
+Admin catalog nhận `q` (tiền tố), `active`, `page`, `limit`, trả tổng sau lọc. PATCH nhận `version` từ bản đang sửa, trả 409 khi phiên bản đã thay đổi. Các API ghi cũ vẫn hỗ trợ client chưa gửi version.
 
 ## Đối chiếu contract
 
@@ -53,11 +68,20 @@ Swagger, spec JSON và static assets của docs thuộc phần phục vụ tài 
 - `DELETE /api/v1/media/images/{assetId}`
 - `DELETE /api/v1/recipes/{recipeId}/my-review`
 - `DELETE /api/v1/recipes/{recipeId}`
+- `GET /api/v1/admin/audit-logs`
+- `GET /api/v1/admin/categories`
+- `GET /api/v1/admin/dashboard/activity`
+- `GET /api/v1/admin/dashboard/summary`
+- `GET /api/v1/admin/ingredients`
+- `GET /api/v1/admin/recipes`
 - `GET /api/v1/admin/reports`
+- `GET /api/v1/admin/reviews`
 - `GET /api/v1/admin/users`
 - `GET /api/v1/auth/csrf`
 - `GET /api/v1/auth/me`
 - `GET /api/v1/categories`
+- `GET /api/v1/comments/{commentId}`
+- `GET /api/v1/discovery/featured`
 - `GET /api/v1/health`
 - `GET /api/v1/ingredients`
 - `GET /api/v1/me/bookmarks`
@@ -69,6 +93,7 @@ Swagger, spec JSON và static assets của docs thuộc phần phục vụ tài 
 - `GET /api/v1/me/recipes`
 - `GET /api/v1/recipes/{recipeId}/comments`
 - `GET /api/v1/recipes/{recipeId}/images/{assetId}`
+- `GET /api/v1/recipes/{recipeId}/my-review`
 - `GET /api/v1/recipes/{recipeId}/reviews`
 - `GET /api/v1/recipes/{slug}`
 - `GET /api/v1/recipes`
@@ -82,6 +107,7 @@ Swagger, spec JSON và static assets của docs thuộc phần phục vụ tài 
 - `PATCH /api/v1/admin/ingredients/{ingredientId}`
 - `PATCH /api/v1/admin/recipes/{recipeId}/moderation`
 - `PATCH /api/v1/admin/reports/{reportId}/resolve`
+- `PATCH /api/v1/admin/reviews/{reviewId}/moderation`
 - `PATCH /api/v1/admin/users/{userId}/status`
 - `PATCH /api/v1/comments/{commentId}`
 - `PATCH /api/v1/me/preferences`
@@ -101,6 +127,7 @@ Swagger, spec JSON và static assets của docs thuộc phần phục vụ tài 
 - `POST /api/v1/auth/reset-password`
 - `POST /api/v1/auth/verify-email`
 - `POST /api/v1/media/images`
+- `POST /api/v1/recipes/{recipeId}/clone`
 - `POST /api/v1/recipes/{recipeId}/comments`
 - `POST /api/v1/recipes`
 - `POST /api/v1/reports`
@@ -108,6 +135,30 @@ Swagger, spec JSON và static assets của docs thuộc phần phục vụ tài 
 - `PUT /api/v1/me/favorites/{recipeId}`
 - `PUT /api/v1/recipes/{recipeId}/my-review`
 
+- `GET /api/v1/users/{userId}/followers`
+- `GET /api/v1/users/{userId}/following`
+- `GET /api/v1/users/{userId}/follow-summary`
+- `GET /api/v1/me/following`
+- `GET /api/v1/me/following/{userId}`
+- `PUT /api/v1/me/following/{userId}`
+- `DELETE /api/v1/me/following/{userId}`
+- `GET /api/v1/me/feed`
+- `GET /api/v1/me/notifications`
+- `GET /api/v1/me/notifications/unread-count`
+- `PATCH /api/v1/me/notifications/{notificationId}/read`
+- `POST /api/v1/me/notifications/read-all`
+
 <!-- live-operations:end -->
 
 </details>
+
+## Sao chép và khám phá
+
+- `POST /api/v1/recipes/:recipeId/clone` nhận session active, CSRF, UUID v4 trong `Idempotency-Key` và body `{version}`. Chỉ tác giả sao chép được bản đủ điều kiện. Trả 201 cùng owner DTO. Lặp cùng key, nguồn và version trả về cùng ID. Nguồn khác version trả 409. Nguồn bị ẩn, đã xóa hoặc chưa tạo xong trả 404. Ảnh và tương tác thuộc bài gốc.
+- `GET /api/v1/discovery/featured` trả tối đa bốn thẻ món từ 40 công thức công khai mới nhất có ít nhất một lượt thích hợp lệ. Thứ tự giảm dần theo số lượt thích, ngày đăng đầu tiên và ID. Danh sách có thể rỗng.
+
+## Theo dõi và hộp thông báo
+
+Khách có thể đếm và xem danh sách tài khoản active của hồ sơ active. Session xác định chủ thể của PUT/DELETE following, membership và feed. Theo dõi lại PUT trả cùng trạng thái. DELETE vẫn dùng được khi tác giả bị khóa. Không thể tự theo dõi. Feed áp policy công khai trước khi đếm và phân trang theo ngày xuất bản đầu tiên, sau đó ID.
+
+Hộp thông báo riêng hỗ trợ `page`, `limit` (tối đa 50) và `status=all|unread|read`. Link được xác định lại khi đọc. Người gửi report chỉ thấy kết quả chấp nhận/bác bỏ của chính mình. PATCH read chỉ đổi trạng thái lần đầu. POST read-all nhận `cutoff` do danh sách trả về và chỉ đánh dấu thông báo tạo trước thời điểm đó. Cả hai trả 204. Các mutation dùng CSRF.

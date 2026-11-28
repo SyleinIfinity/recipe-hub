@@ -1,7 +1,31 @@
 import { test, expect } from '@playwright/test';
+import { screenshotPath } from './support/artifacts.js';
 import { randomUUID } from 'node:crypto';
 import { parseEnv } from '../backend/src/config/env.js';
 import { createDatabase } from '../backend/src/config/database.js';
+async function adminScreens(page, surface) {
+  for (const [width, height] of [
+    [1920, 1080],
+    [1440, 900],
+    [1280, 800],
+    [768, 1024],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => document.fonts.ready);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth + 1,
+        ),
+      )
+      .toBe(true);
+    await page.screenshot({
+      path: screenshotPath(surface + '-' + width + '.png'),
+    });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+}
 const origin = 'http://127.0.0.1:3101';
 test('BE13 Firefox Swagger User reviews/comments/reports and Admin audited moderation', async ({
   page,
@@ -367,6 +391,179 @@ test('BE13 Firefox Swagger User reviews/comments/reports and Admin audited moder
       true,
     );
     expect(external).toEqual([]);
+    const moderation = await adminContext.newPage();
+    const reader = await page.context().newPage();
+    await moderation.setViewportSize({ width: 1440, height: 900 });
+    await moderation.goto('http://127.0.0.1:5175/admin/reports');
+    await moderation
+      .getByRole('button', { name: 'Đã xử lý', exact: true })
+      .click();
+    const handled = moderation
+      .locator('.report-row')
+      .filter({ hasText: 'Kiểm tra moderation từ Swagger' });
+    await handled.getByRole('button', { name: 'Khôi phục nội dung' }).click();
+    await moderation.getByLabel('Lý do quyết định').fill('Đã xem xét lại.');
+    await moderation
+      .getByRole('button', { name: 'Xác nhận quyết định' })
+      .click();
+    await expect(moderation.getByText('Đã ghi nhận quyết định.')).toBeVisible();
+    await reader.goto('http://127.0.0.1:5175/admin/reports');
+    await expect(
+      reader.getByRole('heading', { name: 'Bạn không có quyền truy cập' }),
+    ).toBeVisible();
+    await reader.goto('http://127.0.0.1:5175/recipes/' + recipe.slug);
+    await reader
+      .locator('.reader-navigation')
+      .getByRole('button', { name: 'Báo cáo' })
+      .click();
+    await reader.getByLabel('Lý do báo cáo').selectOption('copyright');
+    await reader
+      .getByLabel('Chi tiết (không bắt buộc)')
+      .fill('Đối chiếu nguồn công thức thử nghiệm');
+    await reader.screenshot({ path: screenshotPath('report-dialog.png') });
+    await reader.getByRole('button', { name: 'Gửi báo cáo' }).click();
+    await expect(
+      reader.getByText('Đã gửi báo cáo đến quản trị viên.'),
+    ).toBeVisible();
+    await moderation
+      .getByRole('button', { name: 'Chờ xử lý', exact: true })
+      .click();
+    const pending = moderation
+      .locator('.report-row')
+      .filter({ hasText: 'Đối chiếu nguồn công thức thử nghiệm' });
+    await expect(pending).toBeVisible();
+    await adminScreens(moderation, 'moderation');
+    await pending.getByRole('button', { name: 'Xử lý báo cáo' }).click();
+    await moderation
+      .getByLabel('Quyết định', { exact: true })
+      .selectOption('hide');
+    await moderation
+      .getByLabel('Lý do quyết định')
+      .fill('Nội dung vi phạm bản quyền.');
+    await moderation
+      .getByRole('button', { name: 'Xác nhận quyết định' })
+      .click();
+    await expect(moderation.getByText('Đã ghi nhận quyết định.')).toBeVisible();
+    await reader.reload();
+    await expect(
+      reader.getByRole('heading', { name: 'Không tìm thấy nội dung' }),
+    ).toBeVisible();
+    await moderation
+      .getByRole('navigation', { name: 'Quản trị' })
+      .getByRole('link', { name: 'Tài khoản', exact: true })
+      .click();
+    await moderation
+      .getByLabel('Tên hoặc email bắt đầu bằng')
+      .fill(prefix + '-reader');
+    await moderation.getByRole('button', { name: 'Tìm tài khoản' }).click();
+    const accountRow = moderation
+      .getByRole('row')
+      .filter({ hasText: prefix + '-reader' });
+    await expect(accountRow).toBeVisible();
+    await adminScreens(moderation, 'admin-users');
+    await accountRow.getByRole('button', { name: 'Khóa tài khoản' }).click();
+    await moderation
+      .getByLabel('Lý do quyết định')
+      .fill('Kiểm tra thu hồi phiên');
+    await moderation
+      .getByRole('button', { name: 'Xác nhận quyết định' })
+      .click();
+    await expect(accountRow.getByText('Đã khóa')).toBeVisible();
+    expect(
+      await reader.evaluate(
+        async () => (await fetch('/api/v1/auth/me')).status,
+      ),
+    ).toBe(401);
+    await accountRow.getByRole('button', { name: 'Mở khóa tài khoản' }).click();
+    await moderation.getByLabel('Lý do quyết định').fill('Hoàn tất đối soát');
+    await moderation
+      .getByRole('button', { name: 'Xác nhận quyết định' })
+      .click();
+    await expect(accountRow.getByText('Hoạt động')).toBeVisible();
+    expect(
+      await reader.evaluate(
+        async () => (await fetch('/api/v1/auth/me')).status,
+      ),
+    ).toBe(401);
+    await accountRow.getByRole('link', { name: 'Xem nhật ký' }).click();
+    await expect(
+      moderation.getByText('Hoàn tất đối soát', { exact: true }),
+    ).toBeVisible();
+    await expect(
+      moderation.getByText('Kiểm tra thu hồi phiên', { exact: true }),
+    ).toBeVisible();
+    await adminScreens(moderation, 'audit');
+    await moderation
+      .getByRole('navigation', { name: 'Quản trị' })
+      .getByRole('link', { name: 'Công thức', exact: true })
+      .click();
+    await moderation
+      .getByLabel('Tên bài đang đăng bắt đầu bằng')
+      .fill('Món ăn cộng đồng');
+    await moderation.getByRole('button', { name: 'Lọc công thức' }).click();
+    const managed = moderation
+      .locator('.report-row')
+      .filter({ hasText: recipe.recipeId });
+    await expect(managed).toContainText('Đã ẩn theo quyết định kiểm duyệt');
+    await managed.getByRole('button', { name: 'Khôi phục nội dung' }).click();
+    await moderation
+      .getByLabel('Lý do quyết định')
+      .fill('Kiểm tra lại nguồn công thức');
+    await moderation
+      .getByRole('button', { name: 'Xác nhận quyết định' })
+      .click();
+    await expect(managed).toContainText('Kiểm duyệt bình thường');
+    await reader.reload();
+    await expect(
+      reader.getByRole('heading', { name: 'Món ăn cộng đồng', exact: true }),
+    ).toBeVisible();
+    const reviewer = await login(guest, 'Taster');
+    const assessmentWrite = await guest.request.put(
+      origin + base + '/my-review',
+      {
+        headers: { 'X-CSRF-Token': reviewer.token, Origin: origin },
+        data: { rating: 4, content: 'Món dễ làm, các bước rõ ràng.' },
+      },
+    );
+    expect(assessmentWrite.status()).toBe(201);
+    const navigation = moderation.getByRole('navigation', { name: 'Quản trị' });
+    await navigation
+      .getByRole('link', { name: 'Đánh giá', exact: true })
+      .click();
+    const assessment = moderation
+      .locator('.report-row')
+      .filter({ hasText: 'Taster' });
+    await expect(assessment).toContainText('Món dễ làm');
+    await adminScreens(moderation, 'admin-reviews');
+    async function decide(row, button, confirmation) {
+      await row.getByRole('button', { name: button, exact: true }).click();
+      const dialog = moderation.getByRole('dialog');
+      await dialog
+        .getByLabel('Lý do quyết định')
+        .fill('Đã đối chiếu nội dung theo quy định.');
+      await dialog
+        .getByRole('button', { name: confirmation, exact: true })
+        .click();
+      await expect(dialog).toHaveCount(0);
+    }
+    await decide(assessment, 'Ẩn đánh giá', 'Xác nhận quyết định');
+    await expect(assessment).toContainText('Đã ẩn');
+    await decide(assessment, 'Khôi phục đánh giá', 'Xác nhận quyết định');
+    await expect(assessment).toContainText('Đang hiển thị');
+    await decide(assessment, 'Xóa đánh giá', 'Xác nhận xóa');
+    await expect(assessment).toContainText('Đã xóa theo quyết định quản trị');
+    await expect(assessment).not.toContainText('Món dễ làm');
+    await navigation
+      .getByRole('link', { name: 'Công thức', exact: true })
+      .click();
+    await decide(managed, 'Xóa công thức', 'Xác nhận xóa');
+    await expect(managed).toHaveCount(0);
+    await reader.reload();
+    await expect(
+      reader.getByRole('heading', { name: 'Không tìm thấy nội dung' }),
+    ).toBeVisible();
+    await reader.close();
+    await moderation.close();
   } finally {
     const users = await db.connection
         .collection('user')
@@ -378,6 +575,9 @@ test('BE13 Firefox Swagger User reviews/comments/reports and Admin audited moder
         .find({ authorId: { $in: ids } }, { projection: { _id: 1 } })
         .toArray(),
       recipeIds = rows.map((r) => r._id);
+    await db.connection
+      .collection('notifications')
+      .deleteMany({ recipientId: { $in: ids } });
     await db.connection
       .collection('reviews')
       .deleteMany({ recipeId: { $in: recipeIds } });

@@ -18,6 +18,48 @@ export const features = Object.freeze({
     visible: true,
     owner: 'Community',
   },
+  adminDashboard: {
+    backend: true,
+    integrated: true,
+    visible: true,
+    owner: 'Administration',
+  },
+  adminReviews: {
+    backend: true,
+    integrated: true,
+    visible: true,
+    owner: 'Administration',
+  },
+  adminRecipes: {
+    backend: true,
+    integrated: true,
+    visible: true,
+    owner: 'Administration',
+  },
+  adminCatalog: {
+    backend: true,
+    integrated: true,
+    visible: true,
+    owner: 'Administration',
+  },
+  adminUsers: {
+    backend: true,
+    integrated: true,
+    visible: true,
+    owner: 'Administration',
+  },
+  adminAudit: {
+    backend: true,
+    integrated: true,
+    visible: true,
+    owner: 'Administration',
+  },
+  moderationQueue: {
+    backend: true,
+    integrated: true,
+    visible: true,
+    owner: 'Moderation',
+  },
   admin: { backend: true, integrated: false, visible: false, owner: 'FE-10' },
   p2: { backend: false, integrated: false, visible: false, owner: 'FE-11+' },
 });
@@ -47,6 +89,16 @@ export const accountRoutes = [
   implemented: true,
   owner: 'FE-07',
 }));
+export const networkRoutes = [
+  { id: 'followingFeed', pattern: '/following', title: 'Đang theo dõi' },
+  { id: 'notifications', pattern: '/notifications', title: 'Thông báo' },
+].map((route) => ({
+  ...route,
+  access: 'authenticated',
+  feature: 'social',
+  implemented: true,
+  owner: 'Community',
+}));
 export const editorRoutes = [
   ['myRecipes', '/my/recipes', 'Công thức của tôi'],
   ['newRecipe', '/my/recipes/new', 'Tạo công thức'],
@@ -60,9 +112,78 @@ export const editorRoutes = [
   implemented: true,
   owner: 'FE-08',
 }));
+export const adminRoutes = [
+  {
+    id: 'adminDashboard',
+    pattern: '/admin',
+    title: 'Tổng quan',
+    access: 'admin',
+    feature: 'adminDashboard',
+    implemented: true,
+  },
+  {
+    id: 'adminRecipes',
+    pattern: '/admin/recipes',
+    title: 'Công thức',
+    access: 'admin',
+    feature: 'adminRecipes',
+    implemented: true,
+  },
+  {
+    id: 'adminReviews',
+    pattern: '/admin/reviews',
+    title: 'Đánh giá',
+    access: 'admin',
+    feature: 'adminReviews',
+    implemented: true,
+  },
+  {
+    id: 'adminCategories',
+    pattern: '/admin/categories',
+    title: 'Danh mục',
+    access: 'admin',
+    feature: 'adminCatalog',
+    implemented: true,
+  },
+  {
+    id: 'adminIngredients',
+    pattern: '/admin/ingredients',
+    title: 'Nguyên liệu',
+    access: 'admin',
+    feature: 'adminCatalog',
+    implemented: true,
+  },
+  {
+    id: 'adminUsers',
+    pattern: '/admin/users',
+    title: 'Tài khoản',
+    access: 'admin',
+    feature: 'adminUsers',
+    implemented: true,
+  },
+  {
+    id: 'adminAudit',
+    pattern: '/admin/audit-logs',
+    title: 'Nhật ký quản trị',
+    access: 'admin',
+    feature: 'adminAudit',
+    implemented: true,
+  },
+
+  {
+    id: 'moderationQueue',
+    pattern: '/admin/reports',
+    title: 'Báo cáo cộng đồng',
+    access: 'admin',
+    feature: 'moderationQueue',
+    implemented: true,
+  },
+];
 export const routes = Object.freeze([
+  ...adminRoutes,
   ...accountRoutes,
   ...editorRoutes,
+  ...networkRoutes,
   {
     id: 'home',
     pattern: '/',
