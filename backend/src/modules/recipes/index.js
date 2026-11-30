@@ -13,7 +13,13 @@ import { createRecipeService } from './recipe.service.js';
 import { createRecipeController } from './recipe.controller.js';
 import { recipeRoutes } from './recipe.routes.js';
 import { authenticate } from '../../middleware/authenticate.js';
-export async function createRecipes({ connection, identity, catalog, media }) {
+export async function createRecipes({
+  connection,
+  identity,
+  catalog,
+  media,
+  explanationModel,
+}) {
   const Recipe = createRecipeModel(connection);
   await Recipe.createIndexes();
   const service = createRecipeService({ Recipe, ...catalog.models, media });
@@ -53,6 +59,7 @@ export async function createRecipes({ connection, identity, catalog, media }) {
     identity.security.limit(600),
   );
   const social = await createSocial({
+    explanationModel,
     catalog,
     Favorite,
     Bookmark,

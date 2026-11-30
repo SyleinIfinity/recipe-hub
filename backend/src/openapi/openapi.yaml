@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: Recipe Hub API
-  version: 0.15.0
+  version: 0.18.0
   description: >-
-    Live APIs BE-00..13 (private media upload/list/delete). Docs development only. Cookie HttpOnly
+    API công khai, tài khoản, quản trị và không gian nấu ăn. Docs development only. Cookie HttpOnly
     do browser quản lý, không dán session token vào Authorize.
 
 
@@ -18,8 +18,9 @@ info:
     attach/release là internal service. Search/filter/favorites live. Cloudinary authenticated
     binary delivery uses the same-origin authorization gateway; fake provider remains metadata-only.
     P1 isolated live synthetic smoke verified; production traffic not certified. Reviews, comments
-    (one reply level), reports and audited moderation live. Mongo standalone durable intents; no
-    Notification/Following Feed/Collections implementation.
+    (one reply level), reports and audited moderation live. Following, notification delivery and
+    bounded recipe collections run on MongoDB standalone. Weekly meal plans, shopping snapshots and
+    consent-aware recommendations share the same recipe visibility policy.
 servers:
   - url: /
     description: Cùng origin với backend
@@ -40,6 +41,12 @@ tags:
   - name: Comments
   - name: Reports
   - name: Moderation
+  - name: Following
+  - name: Notifications
+  - name: Collections
+  - name: MealPlanner
+  - name: ShoppingLists
+  - name: Recommendations
 paths:
   /health/live:
     get:
@@ -5318,7 +5325,7 @@ paths:
                     items:
                       $ref: '#/components/schemas/FollowAuthorDTO'
                   meta:
-                    $ref: '#/components/schemas/PaginationMeta'
+                    $ref: '#/components/schemas/UserPaginationMeta'
                 required:
                   - success
                   - data
@@ -5391,7 +5398,7 @@ paths:
                     items:
                       $ref: '#/components/schemas/FollowAuthorDTO'
                   meta:
-                    $ref: '#/components/schemas/PaginationMeta'
+                    $ref: '#/components/schemas/UserPaginationMeta'
                 required:
                   - success
                   - data
@@ -5524,7 +5531,7 @@ paths:
                     items:
                       $ref: '#/components/schemas/FollowAuthorDTO'
                   meta:
-                    $ref: '#/components/schemas/PaginationMeta'
+                    $ref: '#/components/schemas/UserPaginationMeta'
                 required:
                   - success
                   - data
@@ -5835,7 +5842,7 @@ paths:
                     items:
                       $ref: '#/components/schemas/PublicRecipeCardDTO'
                   meta:
-                    $ref: '#/components/schemas/PaginationMeta'
+                    $ref: '#/components/schemas/UserPaginationMeta'
                 required:
                   - success
                   - data
@@ -6175,8 +6182,2235 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/me/collections:
+    get:
+      operationId: myCollections
+      tags:
+        - Collections
+      summary: List collections owned by this account
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: List collections owned by this account
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CollectionSummary'
+                  meta:
+                    $ref: '#/components/schemas/UserPaginationMeta'
+                required:
+                  - success
+                  - data
+                  - meta
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Collection unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Database unavailable or query timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    post:
+      operationId: createCollection
+      tags:
+        - Collections
+      summary: Create a collection or replay the original creation key
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: UUID v4
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionCreate'
+      responses:
+        '201':
+          description: Create a collection or replay the original creation key
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/CollectionReceipt'
+                required:
+                  - success
+                  - data
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: CSRF check failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Collection unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Version or creation key conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Invalid data or unavailable recipe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Database unavailable or query timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/me/collections/{collectionId}:
+    get:
+      operationId: myCollection
+      tags:
+        - Collections
+      summary: Read own collection including ordered membership
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: collectionId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-fA-F0-9]{24}$
+      responses:
+        '200':
+          description: Read own collection including ordered membership
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/OwnerCollection'
+                required:
+                  - success
+                  - data
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Collection unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Database unavailable or query timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    patch:
+      operationId: updateCollection
+      tags:
+        - Collections
+      summary: Edit metadata or replace ordered membership with an expected version
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: collectionId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-fA-F0-9]{24}$
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionEdit'
+      responses:
+        '200':
+          description: Edit metadata or replace ordered membership with an expected version
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/CollectionReceipt'
+                required:
+                  - success
+                  - data
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: CSRF check failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Collection unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Version or creation key conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Invalid data or unavailable recipe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Database unavailable or query timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    delete:
+      operationId: deleteCollection
+      tags:
+        - Collections
+      summary: Soft-delete collection and clear its membership
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: collectionId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-fA-F0-9]{24}$
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                version:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740990
+              required:
+                - version
+      responses:
+        '204':
+          description: Soft-delete collection and clear its membership
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: CSRF check failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Collection unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Version or creation key conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Invalid data or unavailable recipe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Database unavailable or query timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/collections/{collectionId}:
+    get:
+      operationId: publicCollection
+      tags:
+        - Collections
+      summary: Read visible recipes from an active owner’s public collection
+      security: []
+      parameters:
+        - name: collectionId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-fA-F0-9]{24}$
+      responses:
+        '200':
+          description: Read visible recipes from an active owner’s public collection
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/PublicCollection'
+                required:
+                  - success
+                  - data
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Collection unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Database unavailable or query timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/users/{userId}/collections:
+    get:
+      operationId: publicAuthorCollections
+      tags:
+        - Collections
+      summary: List public collections of an active author
+      security: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-fA-F0-9]{24}$
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: List public collections of an active author
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CollectionSummary'
+                  meta:
+                    $ref: '#/components/schemas/UserPaginationMeta'
+                required:
+                  - success
+                  - data
+                  - meta
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Collection unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Database unavailable or query timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/me/meal-plans/by-week:
+    get:
+      operationId: readMealWeek
+      tags:
+        - MealPlanner
+      summary: Read a Monday or the current local week
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: week
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Read a Monday or the current local week
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/WeeklyPlan'
+                required:
+                  - success
+                  - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/me/meal-plans/{week}:
+    put:
+      operationId: saveMealWeek
+      tags:
+        - MealPlanner
+      summary: Save ordered meal entries with expected version (null creates)
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: week
+          in: path
+          required: true
+          schema:
+            type: string
+            format: date
+        - $ref: '#/components/parameters/CsrfToken'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                version:
+                  anyOf:
+                    - type: integer
+                      minimum: 0
+                      maximum: 9007199254740990
+                    - type: 'null'
+                entries:
+                  maxItems: 56
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      mealId:
+                        type: string
+                        format: uuid
+                        pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$
+                      day:
+                        type: integer
+                        minimum: 0
+                        maximum: 6
+                      slot:
+                        type: string
+                        enum:
+                          - breakfast
+                          - lunch
+                          - dinner
+                          - snack
+                      recipeId:
+                        type: string
+                        minLength: 24
+                        maxLength: 24
+                        pattern: ^[a-f0-9]{24}$
+                      servings:
+                        type: integer
+                        minimum: 1
+                        maximum: 100
+                    required:
+                      - mealId
+                      - day
+                      - slot
+                      - recipeId
+                      - servings
+                    additionalProperties: false
+              required:
+                - version
+                - entries
+              additionalProperties: false
+      responses:
+        '200':
+          description: Save ordered meal entries with expected version (null creates)
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/WeeklyPlan'
+                required:
+                  - success
+                  - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/me/meal-plans/{week}/copy:
+    post:
+      operationId: copyMealWeek
+      tags:
+        - MealPlanner
+      summary: Copy a source version into an absent target week
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: week
+          in: path
+          required: true
+          schema:
+            type: string
+            format: date
+        - $ref: '#/components/parameters/CsrfToken'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sourceWeek:
+                  type: string
+                  format: date
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+                sourceVersion:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740990
+              required:
+                - sourceWeek
+                - sourceVersion
+              additionalProperties: false
+      responses:
+        '201':
+          description: Copy a source version into an absent target week
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/WeeklyPlan'
+                required:
+                  - success
+                  - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/me/shopping-lists:
+    get:
+      operationId: myShoppingLists
+      tags:
+        - ShoppingLists
+      summary: Page through active and archived shopping lists
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Page through active and archived shopping lists
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ShoppingSummary'
+                  meta:
+                    $ref: '#/components/schemas/UserPaginationMeta'
+                required:
+                  - success
+                  - data
+                  - meta
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      operationId: generateShoppingList
+      tags:
+        - ShoppingLists
+      summary: Generate a snapshot from a specific plan version
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                week:
+                  type: string
+                  format: date
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+                planVersion:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740990
+              required:
+                - name
+                - week
+                - planVersion
+              additionalProperties: false
+      responses:
+        '201':
+          description: Generate a snapshot from a specific plan version
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/ShoppingDetail'
+                required:
+                  - success
+                  - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/me/shopping-lists/{listId}:
+    get:
+      operationId: readShoppingList
+      tags:
+        - ShoppingLists
+      summary: Read own shopping snapshot
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: listId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-fA-F]{24}$
+      responses:
+        '200':
+          description: Read own shopping snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/ShoppingDetail'
+                required:
+                  - success
+                  - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    patch:
+      operationId: editShoppingList
+      tags:
+        - ShoppingLists
+      summary: Rename, archive or reopen shopping list
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: listId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-fA-F]{24}$
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                version:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740990
+                name:
+                  type: string
+                  maxLength: 100
+                status:
+                  type: string
+                  enum:
+                    - active
+                    - archived
+              required:
+                - version
+              additionalProperties: false
+      responses:
+        '200':
+          description: Rename, archive or reopen shopping list
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/ShoppingDetail'
+                required:
+                  - success
+                  - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/me/shopping-lists/{listId}/items:
+    post:
+      operationId: addManualItem
+      tags:
+        - ShoppingLists
+      summary: Add a manual shopping item
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: listId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-fA-F]{24}$
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                version:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740990
+                manual:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                      maxLength: 100
+                    quantity:
+                      anyOf:
+                        - type: number
+                          minimum: 0
+                          maximum: 1000000000000
+                        - type: 'null'
+                    unit:
+                      type: string
+                      maxLength: 32
+                    quantityText:
+                      type: string
+                      maxLength: 100
+                    group:
+                      type: string
+                      maxLength: 80
+                  required:
+                    - name
+                    - quantity
+                    - unit
+                    - quantityText
+                    - group
+                  additionalProperties: false
+              required:
+                - version
+                - manual
+              additionalProperties: false
+      responses:
+        '201':
+          description: Add a manual shopping item
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/ShoppingDetail'
+                required:
+                  - success
+                  - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/me/shopping-lists/{listId}/items/{itemId}:
+    patch:
+      operationId: editShoppingItem
+      tags:
+        - ShoppingLists
+      summary: Edit manual item or record purchase state
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: listId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-fA-F]{24}$
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                version:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740990
+                purchased:
+                  type: boolean
+                manual:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                      maxLength: 100
+                    quantity:
+                      anyOf:
+                        - type: number
+                          minimum: 0
+                          maximum: 1000000000000
+                        - type: 'null'
+                    unit:
+                      type: string
+                      maxLength: 32
+                    quantityText:
+                      type: string
+                      maxLength: 100
+                    group:
+                      type: string
+                      maxLength: 80
+                  required:
+                    - name
+                    - quantity
+                    - unit
+                    - quantityText
+                    - group
+                  additionalProperties: false
+              required:
+                - version
+              additionalProperties: false
+      responses:
+        '200':
+          description: Edit manual item or record purchase state
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/ShoppingDetail'
+                required:
+                  - success
+                  - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    delete:
+      operationId: removeShoppingItem
+      tags:
+        - ShoppingLists
+      summary: Remove a manual or retained item
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: listId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-fA-F]{24}$
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                version:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740990
+              required:
+                - version
+              additionalProperties: false
+      responses:
+        '200':
+          description: Remove a manual or retained item
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/ShoppingDetail'
+                required:
+                  - success
+                  - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/me/shopping-lists/{listId}/resync/preview:
+    post:
+      operationId: previewShoppingSync
+      tags:
+        - ShoppingLists
+      summary: Compare snapshot with currently authorized plan and recipe revisions
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: listId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-fA-F]{24}$
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                version:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740990
+              required:
+                - version
+              additionalProperties: false
+      responses:
+        '200':
+          description: Compare snapshot with currently authorized plan and recipe revisions
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/ShoppingPreview'
+                required:
+                  - success
+                  - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/me/shopping-lists/{listId}/resync/apply:
+    post:
+      operationId: applyShoppingSync
+      tags:
+        - ShoppingLists
+      summary: Apply a matching preview under list version control
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: listId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-fA-F]{24}$
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                version:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740990
+                fingerprint:
+                  type: string
+                  pattern: ^[a-f0-9]{64}$
+              required:
+                - version
+                - fingerprint
+              additionalProperties: false
+      responses:
+        '200':
+          description: Apply a matching preview under list version control
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/ShoppingDetail'
+                required:
+                  - success
+                  - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/discovery/recommendations:
+    get:
+      operationId: publicRecommendations
+      tags:
+        - Recommendations
+      summary: Discover public recipes with explicit filters
+      security: []
+      parameters:
+        - name: explain
+          in: query
+          description: Accepted for shared filter compatibility. The public endpoint always returns deterministic reasons.
+          schema: { type: string, enum: ['1'] }
+        - name: pantry
+          in: query
+          schema:
+            type: string
+            maxLength: 1500
+            description: Up to 15 comma-separated ingredient names or aliases
+        - name: categoryId
+          in: query
+          schema:
+            type: string
+            pattern: ^[0-9a-fA-F]{24}$
+        - name: difficulty
+          in: query
+          schema:
+            type: string
+            enum:
+              - easy
+              - medium
+              - hard
+        - name: maxPrepMinutes
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 1440
+        - name: maxTotalMinutes
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2880
+        - name: dietary
+          in: query
+          schema:
+            type: string
+            maxLength: 1500
+            description: Comma-separated dietary tags
+        - name: excluded
+          in: query
+          schema:
+            type: string
+            maxLength: 1500
+            description: Up to 15 comma-separated ingredient IDs
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 24
+            default: 12
+      responses:
+        '200':
+          description: Discover public recipes with explicit filters
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/RecommendationResult'
+                required:
+                  - success
+                  - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/me/recommendations:
+    get:
+      operationId: myRecommendations
+      tags:
+        - Recommendations
+      summary: Read recommendations with saved constraints and consent-aware signals
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: explain
+          in: query
+          description: Include a short public fact for the first result when authenticated. Local model is optional.
+          schema: { type: string, enum: ['1'] }
+        - name: pantry
+          in: query
+          schema:
+            type: string
+            maxLength: 1500
+            description: Up to 15 comma-separated ingredient names or aliases
+        - name: categoryId
+          in: query
+          schema:
+            type: string
+            pattern: ^[0-9a-fA-F]{24}$
+        - name: difficulty
+          in: query
+          schema:
+            type: string
+            enum:
+              - easy
+              - medium
+              - hard
+        - name: maxPrepMinutes
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 1440
+        - name: maxTotalMinutes
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2880
+        - name: dietary
+          in: query
+          schema:
+            type: string
+            maxLength: 1500
+            description: Comma-separated dietary tags
+        - name: excluded
+          in: query
+          schema:
+            type: string
+            maxLength: 1500
+            description: Up to 15 comma-separated ingredient IDs
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 24
+            default: 12
+      responses:
+        '200':
+          description: Read recommendations with saved constraints and consent-aware signals
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/RecommendationResult'
+                required:
+                  - success
+                  - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/me/recommendation-feedback:
+    get:
+      operationId: listRecommendationFeedback
+      tags:
+        - Recommendations
+      summary: List own feedback, including unavailable targets
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: List own feedback, including unavailable targets
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        recipeId:
+                          type: string
+                          pattern: ^[0-9a-fA-F]{24}$
+                        feedback:
+                          type: string
+                          enum:
+                            - positive
+                            - not_interested
+                        title:
+                          anyOf:
+                            - type: string
+                            - type: 'null'
+                      required:
+                        - recipeId
+                        - feedback
+                        - title
+                  meta:
+                    $ref: '#/components/schemas/UserPaginationMeta'
+                required:
+                  - success
+                  - data
+                  - meta
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/me/recommendation-feedback/{recipeId}:
+    put:
+      operationId: setRecommendationFeedback
+      tags:
+        - Recommendations
+      summary: Set feedback on a public recipe
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: recipeId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-fA-F]{24}$
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                feedback:
+                  type: string
+                  enum:
+                    - positive
+                    - not_interested
+              required:
+                - feedback
+              additionalProperties: false
+      responses:
+        '200':
+          description: Set feedback on a public recipe
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  success:
+                    const: true
+                  data:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      recipeId:
+                        type: string
+                        pattern: ^[0-9a-fA-F]{24}$
+                      feedback:
+                        type: string
+                        enum:
+                          - positive
+                          - not_interested
+                    required:
+                      - recipeId
+                      - feedback
+                required:
+                  - success
+                  - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    delete:
+      operationId: deleteRecommendationFeedback
+      tags:
+        - Recommendations
+      summary: Forget own feedback
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: recipeId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-fA-F]{24}$
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: Forget own feedback
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
 components:
   schemas:
+    RecommendationResult:
+      type: object
+      additionalProperties: false
+      properties:
+        personalized:
+          type: boolean
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              recipe:
+                $ref: '#/components/schemas/PublicRecipeCardDTO'
+              matchedIngredients:
+                type: array
+                items:
+                  type: string
+                maxItems: 40
+              missingIngredients:
+                type: array
+                items:
+                  type: string
+                maxItems: 40
+              matchRatio:
+                type: number
+                minimum: 0
+                maximum: 1
+              reasons:
+                type: array
+                items:
+                  type: string
+              feedback:
+                anyOf:
+                  - type: string
+                    enum:
+                      - positive
+                      - not_interested
+                  - type: 'null'
+            required:
+              - recipe
+              - matchedIngredients
+              - missingIngredients
+              - matchRatio
+              - reasons
+              - feedback
+          maxItems: 24
+      required:
+        - personalized
+        - items
+    WeeklyPlan:
+      type: object
+      additionalProperties: false
+      properties:
+        week:
+          type: string
+          format: date
+        timezone:
+          type: string
+        version:
+          anyOf:
+            - type: integer
+            - type: 'null'
+        entries:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              mealId:
+                type: string
+                format: uuid
+                pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$
+              day:
+                type: integer
+                minimum: 0
+                maximum: 6
+              slot:
+                type: string
+                enum:
+                  - breakfast
+                  - lunch
+                  - dinner
+                  - snack
+              recipeId:
+                type: string
+                minLength: 24
+                maxLength: 24
+                pattern: ^[a-f0-9]{24}$
+              servings:
+                type: integer
+                minimum: 1
+                maximum: 100
+              title:
+                anyOf:
+                  - type: string
+                  - type: 'null'
+              totalMinutes:
+                anyOf:
+                  - type: integer
+                  - type: 'null'
+              baseServings:
+                anyOf:
+                  - type: integer
+                  - type: 'null'
+            required:
+              - mealId
+              - day
+              - slot
+              - recipeId
+              - servings
+              - title
+              - totalMinutes
+              - baseServings
+          maxItems: 56
+      required:
+        - week
+        - timezone
+        - version
+        - entries
+    ShoppingSummary:
+      type: object
+      additionalProperties: false
+      properties:
+        listId:
+          type: string
+          pattern: ^[0-9a-fA-F]{24}$
+        name:
+          type: string
+        sourceWeek:
+          type: string
+          format: date
+        sourcePlanVersion:
+          type: integer
+        status:
+          type: string
+          enum:
+            - active
+            - archived
+        version:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - listId
+        - name
+        - sourceWeek
+        - sourcePlanVersion
+        - status
+        - version
+        - createdAt
+    ShoppingDetail:
+      type: object
+      additionalProperties: false
+      properties:
+        listId:
+          type: string
+          pattern: ^[0-9a-fA-F]{24}$
+        name:
+          type: string
+        sourceWeek:
+          type: string
+          format: date
+        sourcePlanVersion:
+          type: integer
+        status:
+          type: string
+          enum:
+            - active
+            - archived
+        version:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              itemId:
+                type: string
+                format: uuid
+              sourceType:
+                type: string
+                enum:
+                  - manual
+                  - generated
+                  - retained
+              ingredientId:
+                anyOf:
+                  - type: string
+                    pattern: ^[0-9a-fA-F]{24}$
+                  - type: 'null'
+              name:
+                type: string
+              quantity:
+                anyOf:
+                  - type: number
+                  - type: 'null'
+              unit:
+                type: string
+              quantityText:
+                type: string
+              note:
+                type: string
+              group:
+                type: string
+              purchased:
+                type: boolean
+              purchasedAt:
+                anyOf:
+                  - type: string
+                    format: date-time
+                  - type: 'null'
+            required:
+              - itemId
+              - sourceType
+              - ingredientId
+              - name
+              - quantity
+              - unit
+              - quantityText
+              - note
+              - group
+              - purchased
+              - purchasedAt
+          maxItems: 400
+      required:
+        - listId
+        - name
+        - sourceWeek
+        - sourcePlanVersion
+        - status
+        - version
+        - createdAt
+        - items
+    ShoppingPreview:
+      type: object
+      additionalProperties: false
+      properties:
+        version:
+          type: integer
+        planVersion:
+          type: integer
+        fingerprint:
+          type: string
+        manualCount:
+          type: integer
+        changes:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              change:
+                type: string
+                enum:
+                  - added
+                  - removed
+                  - increased
+                  - decreased
+                  - unchanged
+              name:
+                type: string
+              unit:
+                type: string
+              before:
+                anyOf:
+                  - type: number
+                  - type: 'null'
+              after:
+                anyOf:
+                  - type: number
+                  - type: 'null'
+              purchased:
+                type: boolean
+              quantityText:
+                type: string
+              note:
+                type: string
+            required:
+              - change
+              - name
+              - unit
+              - before
+              - after
+              - purchased
+              - quantityText
+              - note
+      required:
+        - version
+        - planVersion
+        - fingerprint
+        - manualCount
+        - changes
+    CollectionSummary:
+      type: object
+      additionalProperties: false
+      properties:
+        collectionId:
+          type: string
+          pattern: ^[a-fA-F0-9]{24}$
+        ownerId:
+          type: string
+          pattern: ^[a-fA-F0-9]{24}$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 1000
+        visibility:
+          type: string
+          enum:
+            - private
+            - public
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - collectionId
+        - ownerId
+        - name
+        - description
+        - visibility
+        - createdAt
+    CollectionReceipt:
+      type: object
+      additionalProperties: false
+      properties:
+        collectionId:
+          type: string
+          pattern: ^[a-fA-F0-9]{24}$
+        ownerId:
+          type: string
+          pattern: ^[a-fA-F0-9]{24}$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 1000
+        visibility:
+          type: string
+          enum:
+            - private
+            - public
+        createdAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740990
+      required:
+        - collectionId
+        - ownerId
+        - name
+        - description
+        - visibility
+        - createdAt
+        - version
+    PublicCollection:
+      type: object
+      additionalProperties: false
+      properties:
+        collectionId:
+          type: string
+          pattern: ^[a-fA-F0-9]{24}$
+        ownerId:
+          type: string
+          pattern: ^[a-fA-F0-9]{24}$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 1000
+        visibility:
+          type: string
+          enum:
+            - private
+            - public
+        createdAt:
+          type: string
+          format: date-time
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/PublicRecipeCardDTO'
+        coverImageUrl:
+          type:
+            - string
+            - 'null'
+      required:
+        - collectionId
+        - ownerId
+        - name
+        - description
+        - visibility
+        - createdAt
+        - items
+        - coverImageUrl
+    OwnerCollection:
+      type: object
+      additionalProperties: false
+      properties:
+        collectionId:
+          type: string
+          pattern: ^[a-fA-F0-9]{24}$
+        ownerId:
+          type: string
+          pattern: ^[a-fA-F0-9]{24}$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 1000
+        visibility:
+          type: string
+          enum:
+            - private
+            - public
+        createdAt:
+          type: string
+          format: date-time
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/PublicRecipeCardDTO'
+        coverImageUrl:
+          type:
+            - string
+            - 'null'
+        version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740990
+        recipeIds:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            type: string
+            pattern: ^[a-fA-F0-9]{24}$
+      required:
+        - collectionId
+        - ownerId
+        - name
+        - description
+        - visibility
+        - createdAt
+        - items
+        - coverImageUrl
+        - version
+        - recipeIds
+    CollectionCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 1000
+        visibility:
+          type: string
+          enum:
+            - private
+            - public
+      required:
+        - name
+    CollectionEdit:
+      type: object
+      additionalProperties: false
+      properties:
+        version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740990
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 1000
+        visibility:
+          type: string
+          enum:
+            - private
+            - public
+        recipeIds:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            type: string
+            pattern: ^[a-fA-F0-9]{24}$
+      required:
+        - version
+      minProperties: 2
     FollowAuthorDTO:
       type: object
       additionalProperties: false

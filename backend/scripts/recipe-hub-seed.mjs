@@ -631,6 +631,7 @@ function printSummary() {
 const args = process.argv.slice(2);
 const allowed = new Set([
   '--check',
+  '--status',
   '--validate',
   '--check-sources',
   '--apply',
@@ -646,13 +647,81 @@ assert(
   '--limit must be 1..120',
 );
 assert(
-  ['--apply', '--check', '--validate', '--check-sources', '--help'].filter(
-    (a) => args.includes(a),
-  ).length <= 1,
+  [
+    '--apply',
+    '--check',
+    '--status',
+    '--validate',
+    '--check-sources',
+    '--help',
+  ].filter((a) => args.includes(a)).length <= 1,
   'Choose one mode',
 );
 const selected = DATA.rows.slice(0, limit);
 
+async function showLocalStatus() {
+  const { default: mongoose } = await import('mongoose');
+  const conn = await mongoose
+    .createConnection('mongodb://127.0.0.1:27019/recipe-hub', {
+      autoIndex: false,
+      autoCreate: false,
+      serverSelectionTimeoutMS: 3000,
+    })
+    .asPromise();
+  try {
+    const users = USERS.map((u) => ({
+      _id: new mongoose.Types.ObjectId(hash(`user:${u.email}`).slice(0, 24)),
+      email: u.email,
+    }));
+    const owners = await conn.db
+      .collection('user')
+      .find({ $or: users })
+      .project({ _id: 1 })
+      .toArray();
+    const seeds = {
+      authorId: { $in: owners.map((u) => u._id) },
+      creationKey: { $in: DATA.rows.map((r) => uuid(`recipe:${r.seedKey}`)) },
+    };
+    const names = [...DATA.catalog.keys()];
+    const [recipes, published, categories, ingredients] = await Promise.all([
+      conn.db.collection('recipes').countDocuments(seeds),
+      conn.db.collection('recipes').countDocuments({
+        ...seeds,
+        status: 'published',
+        moderationStatus: 'normal',
+        creationState: 'complete',
+        deletedAt: null,
+      }),
+      conn.db
+        .collection('categories')
+        .countDocuments({ slug: { $in: DATA.cats.map((c) => c.slug) } }),
+      conn.db
+        .collection('ingredients')
+        .find({
+          $or: [
+            { normalizedName: { $in: names } },
+            { lookupKeys: { $in: names } },
+          ],
+        })
+        .project({ normalizedName: 1, lookupKeys: 1 })
+        .toArray(),
+    ]);
+    const matchedNames = new Set(
+      ingredients.flatMap((i) => [i.normalizedName, ...(i.lookupKeys ?? [])]),
+    );
+    console.log(
+      JSON.stringify({
+        users: owners.length,
+        recipes,
+        published,
+        categorySlugs: categories,
+        matchedIngredientNames: names.filter((n) => matchedNames.has(n)).length,
+      }),
+    );
+  } finally {
+    await conn.close();
+  }
+}
 async function validateUsingBackend() {
   const [{ createRecipeSchema }, { validatePublication }] = await Promise.all([
     import('../src/modules/recipes/recipe.validation.js'),
@@ -1074,11 +1143,13 @@ async function apply() {
 try {
   if (args.includes('--help'))
     console.log(
-      'Modes: --check (offline, default); --validate (backend Zod); --check-sources [--verify-images] [--limit=N] (read-only network); --apply [--limit=N] [--verify-images] (write local DB and Cloudinary). Run --apply only in development.',
+      'Modes: --check (offline, default); --status (read-only local MongoDB on port 27019); --validate (backend Zod); --check-sources [--verify-images] [--limit=N] (read-only network); --apply [--limit=N] [--verify-images] (write local DB and Cloudinary). Run --apply only in development.',
     );
   else if (args.includes('--apply')) {
     printSummary();
     await apply();
+  } else if (args.includes('--status')) {
+    await showLocalStatus();
   } else if (args.includes('--validate')) {
     printSummary();
     await validateUsingBackend();

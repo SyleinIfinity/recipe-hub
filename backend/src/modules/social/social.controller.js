@@ -10,12 +10,18 @@ export function createSocialController({
   reports,
   moderation,
   dashboard,
+  recommendations,
+  cooking,
+  collections,
   network,
 }) {
   const data = (res, value, status = 200) =>
     res.status(status).json({ success: true, data: value });
   return {
     network,
+    recommendations,
+    cooking,
+    collections,
     async listReviews(req, res) {
       const result = await reviews.list(
         req.validated.params.recipeId,

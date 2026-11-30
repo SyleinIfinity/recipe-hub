@@ -4,6 +4,7 @@ import { z } from 'zod';
 const schema = z
   .object({
     ...storageEnvFields,
+    RECOMMENDATION_LOCAL_MODEL: z.string().trim().max(100).default(''),
     SOCIAL_RATE_LIMIT: z.coerce.number().int().min(1).max(10000).default(120),
     MEDIA_CLEANUP_ENABLED: z
       .enum(['true', 'false'])

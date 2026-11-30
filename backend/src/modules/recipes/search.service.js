@@ -42,16 +42,22 @@ export function searchPipeline(User, query, authorId) {
   return [
     match,
     { $sort: { publishedAt: direction, _id: direction } },
-    ...author,
-    { $project: publicCardProjection },
+    { $project: { ...publicCardProjection, authorId: 1 } },
     {
       $facet: {
         rows: [
+          ...author,
           { $skip: (query.page - 1) * query.limit },
           { $limit: query.limit },
           ...interactionSummaryStages(User),
         ],
-        count: [{ $count: 'total' }],
+        // The total needs one eligibility check per distinct author.
+        count: [
+          { $group: { _id: '$authorId', recipes: { $sum: 1 } } },
+          { $project: { authorId: '$_id', recipes: 1 } },
+          ...author,
+          { $group: { _id: null, total: { $sum: '$recipes' } } },
+        ],
       },
     },
   ];

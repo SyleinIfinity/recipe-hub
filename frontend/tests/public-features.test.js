@@ -158,7 +158,7 @@ it('PUB-U05 Detail renders category, sorted steps/ingredients and literal text s
   expect(container.querySelector('.detail-author a')).toBeNull();
   expect(screen.queryByText('Chuẩn bị')).toBeNull();
 });
-it('PUB-U06 Profile renders only public fields and requests only the public author page', async () => {
+it('PUB-U06 Profile renders only public fields and loads public follow and recipe data, with collections on demand', async () => {
   const fetch = vi.fn().mockResolvedValueOnce(
     response({
       displayName: 'Bếp Việt',
@@ -169,7 +169,11 @@ it('PUB-U06 Profile renders only public fields and requests only the public auth
       preferences: { secret: true },
     }),
   );
-  fetch.mockResolvedValue(response([]));
+  fetch.mockImplementation(async (url) =>
+    url.endsWith('/follow-summary')
+      ? response({ followers: 1, following: 0 })
+      : response([]),
+  );
   vi.stubGlobal('fetch', fetch);
   const { container } = render(h(PublicProfile, { userId: id }));
   await screen.findByRole('heading', { name: 'Bếp Việt' });
@@ -180,9 +184,16 @@ it('PUB-U06 Profile renders only public fields and requests only the public auth
   await waitFor(() =>
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([
       '/api/v1/users/' + id,
+      '/api/v1/users/' + id + '/follow-summary',
       '/api/v1/users/' + id + '/recipes?page=1&limit=12',
     ]),
   );
+  fireEvent.click(screen.getByRole('button', { name: 'Bộ sưu tập công khai' }));
+  await screen.findByText('Chưa có bộ sưu tập.');
+  expect(fetch.mock.calls.at(-1)[0]).toBe(
+    '/api/v1/users/' + id + '/collections?page=1&limit=12',
+  );
+  expect(fetch.mock.calls.some(([url]) => url.includes('/me/'))).toBe(false);
 });
 it('PUB-U07 category page2 and ingredient limits expose real supported GETs', async () => {
   const categories = Array.from({ length: 100 }, (_, i) => ({

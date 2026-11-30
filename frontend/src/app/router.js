@@ -1,5 +1,12 @@
+import { validWeek } from '../../../shared/calendar-week.js';
 import { listLocation } from './library-location.js';
-import { accountRoutes, adminRoutes, networkRoutes } from './registry.js';
+import {
+  accountRoutes,
+  adminRoutes,
+  networkRoutes,
+  cookingRoutes,
+  discoveryRoute,
+} from './registry.js';
 import { createElement as h, useSyncExternalStore } from 'react';
 
 let navigationAction = 'direct';
@@ -99,10 +106,23 @@ export function useLocation() {
   return { pathname: url.pathname, search: url.search, hash: url.hash };
 }
 export function matchRoute(pathname) {
-  const account = [...accountRoutes, ...adminRoutes, ...networkRoutes].find(
-    (route) => route.pattern === pathname,
-  );
+  const account = [
+    discoveryRoute,
+    ...accountRoutes,
+    ...adminRoutes,
+    ...networkRoutes,
+    ...cookingRoutes.filter((r) => !r.pattern.includes(':')),
+  ].find((route) => route.pattern === pathname);
   if (account) return { page: account.id };
+  const shopping = /^\/my\/shopping-lists\/([a-f0-9]{24})$/i.exec(pathname);
+  if (shopping) return { page: 'shoppingDetail', value: shopping[1] };
+  if (pathname === '/my/collections') return { page: 'myCollections' };
+  const collection = /^\/(my\/)?collections\/([a-f0-9]{24})$/i.exec(pathname);
+  if (collection)
+    return {
+      page: collection[1] ? 'editCollection' : 'publicCollection',
+      value: collection[2],
+    };
   if (pathname === '/my/recipes') return { page: 'myRecipes' };
   if (pathname === '/my/recipes/new') return { page: 'newRecipe' };
   const editor = /^\/my\/recipes\/([a-fA-F0-9]{24})\/edit$/.exec(pathname);
@@ -160,6 +180,12 @@ export function safeReturnPath(value, fallback = '/') {
     return listLocation(url.search, url.pathname === '/my/recipes')
       ? url.pathname + url.search
       : fallback;
+  if (url.pathname === '/my/meal-plans' && url.search) {
+    return url.searchParams.size === 1 &&
+      validWeek(url.searchParams.get('week'))
+      ? url.pathname + url.search
+      : fallback;
+  }
   // Only public, implemented destinations; no credentials or token-bearing queries.
   const allowed = new Set([
     'q',

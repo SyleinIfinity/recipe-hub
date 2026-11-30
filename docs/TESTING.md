@@ -70,3 +70,19 @@ Trong cùng hành trình, Firefox bỏ phản hồi POST sau khi API đã ghi b�
 Suite catalog kiểm tra phân trang admin, mục inactive, quyền đọc, xung đột alias và hai thao tác cùng sửa document thiếu version cũ. Firefox tạo danh mục, vô hiệu hóa, tạo nguyên liệu và tìm lại bằng bí danh sau reload. [Integration](../backend/tests/integration/catalog.test.js) · [E2E](../e2e/account.spec.js)
 
 Suite social kiểm tra kiểm duyệt đánh giá legacy thiếu version, khôi phục audit sau lỗi finalize và ngăn tạo lại đánh giá đã bị quản trị viên xóa. Test xóa mềm công thức kiểm tra quyền đọc ảnh ngay sau CAS và thời hạn thu hồi của provider giả sau đối soát.
+
+## Demo và nghiệm thu hệ sinh thái nấu ăn
+
+1. Tác giả tạo món có hai khẩu phần và nguyên liệu định lượng, xem trước, xuất bản, sửa rồi kiểm tra lại permalink.
+2. Người đọc theo dõi tác giả, thích, lưu, bình luận và đánh giá. Thêm món vào bộ sưu tập, đổi quyền chia sẻ rồi mở đường dẫn với phiên khách.
+3. Từ thư viện, người đọc thêm món vào thực đơn thứ Hai, đổi thành bốn khẩu phần, lưu và mở lại. Sao chép sang tuần mới. Sinh danh sách đi chợ, thêm trà thủ công và đánh dấu đã mua. Tăng khẩu phần ở thực đơn rồi xem trước và áp dụng thay đổi. Đối chiếu lượng và trạng thái mua trước khi lưu trữ.
+4. Từ Khám phá, nhập nguyên liệu và giới hạn thời gian, xem phần khớp/còn thiếu. Bật cá nhân hóa, chọn không quan tâm, xóa phản hồi và tắt consent. Model tùy chọn có thể để tắt suốt demo.
+5. Người đọc báo cáo món. Quản trị viên xử lý qua hàng đợi rồi đọc audit. Dùng lại phiên khách để kiểm tra quyền xem đã bị thu hồi và phiên người đọc để kiểm tra thông báo.
+
+[Firefox cộng đồng và nấu ăn](../e2e/community.spec.js) · [Quản trị](../e2e/social.spec.js) · [So khớp yêu cầu](REQUIREMENTS.md)
+
+Lượt đo tùy chọn `RECIPE_HTTP_BENCHMARK=1 npm run test:integration` bổ sung 20 mẫu HTTP tuần tự sau warm-up cho từng route vào `test-results/verification/recipe-query-plans.json`. Fixture SRCH-37..40 có 5.000 Recipe, 100 Favorites và 100 Bookmarks. File ghi cả executionStats và index sử dụng. Chạy riêng với Firefox khi dùng chung MongoDB test.
+
+Ngày 30/11/2026, Firefox 159 đo Largest Contentful Paint của trang Khám phá có bốn món synthetic qua Vite local. Giá trị quan sát sau khi có dữ liệu, font và ảnh chụp là 395 ms tại 1440×900 và 311 ms tại 390×844. Đây là một lượt mở ở mỗi kích thước, dùng ảnh fallback. Case lưu `verification/explore-paint.json` trong Playwright output. [Public Firefox](../e2e/public-kitchen.spec.js)
+
+Cùng lượt nghiệm thu, một Firefox profile tạm riêng kiểm tra Khám phá và Gợi ý món tại site zoom 200%. Trên cùng cửa sổ, DPR tăng từ 1 lên 2, chiều rộng CSS giảm từ 1366 xuống 683 px, cả hai trang có scrollWidth 683 px. Kiểm tra này xác nhận reflow trên hai màn hình. Chưa có lượt dùng screen reader hoặc thiết bị vật lý.

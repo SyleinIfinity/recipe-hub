@@ -6,6 +6,10 @@ import {
   useState,
 } from 'react';
 import { useLocation, matchRoute, navigationScroll } from './app/router.js';
+import { Recommendations } from './features/cooking/recommendations.js';
+import { MealPlanner } from './features/cooking/planner.js';
+import { Shopping } from './features/cooking/shopping.js';
+import { CollectionLibrary, CollectionDetail } from './features/collections.js';
 import { MyRecipes } from './features/library.js';
 import { EditorScreen } from './features/editor/screens.js';
 import { AdminWorkspace } from './features/admin/workspace.js';
@@ -13,6 +17,9 @@ import {
   accountRoutes,
   editorRoutes,
   networkRoutes,
+  discoveryRoute,
+  cookingRoutes,
+  collectionRoutes,
   adminRoutes,
   routeAccess,
 } from './app/registry.js';
@@ -39,6 +46,9 @@ export function App() {
     ...editorRoutes,
     ...adminRoutes,
     ...networkRoutes,
+    discoveryRoute,
+    ...cookingRoutes,
+    ...collectionRoutes,
   ].find((r) => r.id === route.page);
   const tokenLink = useTokenLink(pathname, hash);
   const previousPath = useRef(pathname);
@@ -165,6 +175,23 @@ export function App() {
         { className: 'page-panel', role: 'status' },
         'Đang xác minh phiên…',
       );
+    else if (accountRoute.feature === 'recommendations')
+      content = h(Recommendations, { key: session.revision, session });
+    else if (accountRoute.feature === 'cooking')
+      content = h(route.page === 'mealPlanner' ? MealPlanner : Shopping, {
+        session,
+        search,
+        id: route.value,
+      });
+    else if (accountRoute.feature === 'collections')
+      content =
+        route.page === 'myCollections'
+          ? h(CollectionLibrary, { session, search })
+          : h(CollectionDetail, {
+              id: route.value,
+              owner: route.page === 'editCollection',
+              session,
+            });
     else if (accountRoute.feature === 'social')
       content = h(NetworkWorkspace, {
         key: route.page + session.revision,

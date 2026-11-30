@@ -23,7 +23,10 @@ import { createMedia } from '../../src/modules/media/index.js';
 import { createRecipes } from '../../src/modules/recipes/index.js';
 import { createApp } from '../../src/app.js';
 import { loadSpec } from '../../src/openapi/docs.js';
-import { schemaValidator } from '../../../scripts/openapi-contract.js';
+import {
+  schemaValidator,
+  resolveRef,
+} from '../../../scripts/openapi-contract.js';
 const config = parseEnv({
   NODE_ENV: 'test',
   SMTP_ENABLED: 'false',
@@ -167,6 +170,7 @@ afterEach(async () => {
     await model.deleteMany(
       {
         $or: [
+          { ownerId: { $in: ids } },
           { authorId: { $in: ids } },
           { userId: { $in: ids } },
           { reporterId: { $in: ids } },
@@ -212,8 +216,12 @@ const content = () => ({
   ingredients: [{ name: 'Trứng', quantity: 2, order: 1 }],
   steps: [{ order: 1, instruction: 'Nấu kỹ trong nồi' }],
 });
-async function published() {
-  const row = await recipes.service.create(a.actor, content(), randomUUID());
+async function published(overrides = {}) {
+  const row = await recipes.service.create(
+    a.actor,
+    { ...content(), ...overrides },
+    randomUUID(),
+  );
   fixtureRecipeIds.push(row._id);
   return recipes.publication.publish(a.actor, row._id, {
     version: row.version,
@@ -223,6 +231,15 @@ const recipeId = (r) => String(r._id ?? r.recipeId);
 const commentId = (r) => String(r._id ?? r.commentId);
 const template = (path) =>
   path
+    .replace(
+      /recommendation-feedback\/[a-f0-9]{24}/g,
+      'recommendation-feedback/{recipeId}',
+    )
+    .replace(/meal-plans\/\d{4}-\d{2}-\d{2}/g, 'meal-plans/{week}')
+    .replace(/shopping-lists\/[a-f0-9]{24}/g, 'shopping-lists/{listId}')
+    .replace(/items\/[a-f0-9-]{36}/g, 'items/{itemId}')
+    .replace(/collections\/[a-f0-9]{24}/g, 'collections/{collectionId}')
+    .replace(/users\/[a-f0-9]{24}\/collections/g, 'users/{userId}/collections')
     .replace(/recipes\/[a-f0-9]{24}/g, 'recipes/{recipeId}')
     .replace(/comments\/[a-f0-9]{24}/g, 'comments/{commentId}')
     .replace(/reports\/[a-f0-9]{24}/g, 'reports/{reportId}');
@@ -236,7 +253,8 @@ function contract(method, path, res) {
     if (res.status === 204) expect(res.text).toBe('');
     else
       validates(
-        op.responses[res.status].content['application/json'].schema,
+        resolveRef(spec, op.responses[res.status]).content['application/json']
+          .schema,
         res.body,
       );
   }
@@ -2188,8 +2206,16 @@ it('follows idempotently, lists active authors and preserves one alert per follo
       .data.followers,
   ).toBe(1);
   expect(
-    (await b.client.get('/api/v1/me/following?limit=1')).body.data[0],
+    (await get('/api/v1/me/following?limit=1', b)).body.data[0],
   ).toMatchObject({ id: uid(a) });
+  for (const [person, direction] of [
+    [a, 'followers'],
+    [b, 'following'],
+  ]) {
+    const url = '/api/v1/users/' + uid(person) + '/' + direction;
+    const response = await request(app).get(url).expect(200);
+    contract('get', '/api/v1/users/{userId}/' + direction, response);
+  }
   const original = Follow.updateOne.bind(Follow);
   vi.spyOn(Follow, 'updateOne')
     .mockImplementationOnce(() => {
@@ -2215,7 +2241,7 @@ it('follows idempotently, lists active authors and preserves one alert per follo
   const source = await published();
   await net.worker.runOnce({ limit: 100 });
   expect(
-    (await b.client.get('/api/v1/me/feed')).body.data.map((r) => r.recipeId),
+    (await get('/api/v1/me/feed', b)).body.data.map((r) => r.recipeId),
   ).toContain(recipeId(source));
   const notices = (await b.client.get('/api/v1/me/notifications')).body.data;
   expect(notices).toContainEqual(
@@ -2234,7 +2260,7 @@ it('follows idempotently, lists active authors and preserves one alert per follo
     ).status,
   ).toBe(404);
   await moderate(source);
-  expect((await b.client.get('/api/v1/me/feed')).body.data).toEqual([]);
+  expect((await get('/api/v1/me/feed', b)).body.data).toEqual([]);
   expect(
     (await b.client.get('/api/v1/me/notifications')).body.data[0].href,
   ).toBeNull();
@@ -2349,14 +2375,12 @@ it('resumes first-publication notifications past one fan-out batch and excludes 
   try {
     await User.collection.insertMany(group);
     await Follow.insertMany(
-      group
-        .slice(0, 43)
-        .map((u) => ({
-          followerId: u._id,
-          followingId: a.actor.user._id,
-          createdAt: new Date(Date.now() - 10000),
-          notificationDueAt: null,
-        })),
+      group.slice(0, 43).map((u) => ({
+        followerId: u._id,
+        followingId: a.actor.user._id,
+        createdAt: new Date(Date.now() - 10000),
+        notificationDueAt: null,
+      })),
     );
     const recipe = await published();
     await Follow.create({
@@ -2403,4 +2427,506 @@ it('resumes first-publication notifications past one fan-out batch and excludes 
     await Notification.deleteMany({ recipientId: { $in: disposable } });
     await User.deleteMany({ _id: { $in: disposable } });
   }
+});
+
+const collectionPath = '/api/v1/me/collections';
+
+it('COL-01/03 creates private collections once per intent and paginates only the current owner', async () => {
+  const key = randomUUID(),
+    input = { name: 'Bữa trưa' };
+  const [first, retry] = await Promise.all(
+    [1, 2].map(() => write(b, 'post', collectionPath, input, key)),
+  );
+  expect([first.status, retry.status]).toEqual([201, 201]);
+  const row = first.body.data;
+  expect(retry.body.data).toEqual(row);
+  expect(row.visibility).toBe('private');
+  expect(
+    (await write(b, 'post', collectionPath, { name: 'Bữa tối' }, key)).status,
+  ).toBe(409);
+  expect((await get(collectionPath)).status).toBe(401);
+  expect((await get(collectionPath, c)).body.meta.total).toBe(0);
+  const path = collectionPath + '/' + row.collectionId;
+  for (const who of [admin, c]) {
+    expect((await get(path, who)).status).toBe(404);
+    expect(
+      (await write(who, 'patch', path, { version: 0, name: 'Khác' })).status,
+    ).toBe(404);
+    expect((await write(who, 'delete', path, { version: 0 })).status).toBe(404);
+  }
+  expect((await get('/api/v1/collections/' + row.collectionId)).status).toBe(
+    404,
+  );
+  expect(
+    (await get('/api/v1/users/' + row.ownerId + '/collections')).body.meta
+      .total,
+  ).toBe(0);
+  expect(
+    (await write(b, 'post', collectionPath, { name: 'Bữa tối' })).status,
+  ).toBe(201);
+  const page = await get(collectionPath + '?page=2&limit=1', b);
+  expect(page.body.meta).toEqual({ page: 2, limit: 1, total: 2 });
+  expect(page.body.data[0].collectionId).toBe(row.collectionId);
+  expect(page.headers['cache-control']).toContain('no-store');
+  expect(
+    (
+      await write(b, 'patch', path, {
+        version: 0,
+        ownerId: String(c.actor.user._id),
+      })
+    ).status,
+  ).toBe(422);
+  expect(
+    (
+      await write(
+        b,
+        'patch',
+        path,
+        { version: 0, name: 'Khác' },
+        randomUUID(),
+        'invalid',
+      )
+    ).status,
+  ).toBe(403);
+});
+
+it('COL-02/04 returns ordered public cards, removes hidden cover and counts only public collections', async () => {
+  const one = recipeId(await published()),
+    two = recipeId(await published());
+  const { collectionId, ownerId } = (
+    await write(b, 'post', collectionPath, { name: 'Món Việt' })
+  ).body.data;
+  const own = collectionPath + '/' + collectionId,
+    publicPath = '/api/v1/collections/' + collectionId;
+  const update = (version, fields) =>
+    write(b, 'patch', own, { version, ...fields });
+  expect((await update(0, { recipeIds: [one, one] })).status).toBe(422);
+  expect(
+    (
+      await update(0, {
+        recipeIds: Array.from({ length: 101 }, () =>
+          String(new mongoose.Types.ObjectId()),
+        ),
+      })
+    ).status,
+  ).toBe(422);
+  expect(
+    (await update(0, { recipeIds: [String(new mongoose.Types.ObjectId())] }))
+      .status,
+  ).toBe(422);
+  expect(
+    (await update(0, { visibility: 'public', recipeIds: [one, two] })).status,
+  ).toBe(200);
+  expect((await update(1, { recipeIds: [two, one] })).status).toBe(200);
+  const read = async () => (await get(publicPath)).body.data;
+  expect((await read()).items.map((r) => r.recipeId)).toEqual([two, one]);
+  const asset = new mongoose.Types.ObjectId();
+  await recipes.Recipe.updateOne(
+    { _id: two },
+    { $set: { coverImageAssetId: asset } },
+  );
+  expect((await read()).coverImageUrl).toContain(String(asset));
+  await recipes.Recipe.updateOne(
+    { _id: two },
+    { $set: { moderationStatus: 'hidden' } },
+  );
+  const visible = await read();
+  expect(visible.items.map((r) => r.recipeId)).toEqual([one]);
+  expect(visible.coverImageUrl).toBeNull();
+  expect(JSON.stringify(visible)).not.toContain(two);
+  expect((await get(own, b)).body.data.recipeIds).toEqual([two, one]);
+  await identity.models.User.updateOne(
+    { _id: a.actor.user._id },
+    { status: 'suspended' },
+  );
+  expect((await read()).items).toEqual([]);
+  const listing = '/api/v1/users/' + ownerId + '/collections';
+  expect((await get(listing)).body.meta.total).toBe(1);
+  await identity.models.User.updateOne(
+    { _id: b.actor.user._id },
+    { status: 'suspended' },
+  );
+  expect((await get(publicPath)).status).toBe(404);
+  expect((await get(listing)).body.meta.total).toBe(0);
+});
+
+it('COL-02/05 fences concurrent edits and deletion; replay cannot restore a deleted collection', async () => {
+  const id = recipeId(await published()),
+    key = randomUUID(),
+    input = { name: 'Bếp nhà', visibility: 'public' };
+  const row = (await write(b, 'post', collectionPath, input, key)).body.data;
+  const own = collectionPath + '/' + row.collectionId;
+  await write(b, 'put', '/api/v1/me/bookmarks/' + id);
+  const [edit, other] = await Promise.all([
+    write(b, 'patch', own, { version: 0, recipeIds: [id] }),
+    write(b, 'patch', own, { version: 0, name: 'Bếp mới' }),
+  ]);
+  expect([edit.status, other.status].sort()).toEqual([200, 409]);
+  const [del, add] = await Promise.all([
+    write(b, 'delete', own, { version: 1 }),
+    write(b, 'patch', own, { version: 1, recipeIds: [id] }),
+  ]);
+  if (del.status === 204) expect([404, 409]).toContain(add.status);
+  else {
+    expect([del.status, add.status]).toEqual([409, 200]);
+    expect((await write(b, 'delete', own, { version: 2 })).status).toBe(204);
+  }
+  expect((await get(own, b)).status).toBe(404);
+  expect((await get('/api/v1/collections/' + row.collectionId)).status).toBe(
+    404,
+  );
+  expect((await write(b, 'post', collectionPath, input, key)).status).toBe(404);
+  const deleted = await recipes.social.models.Collection.findById(
+    row.collectionId,
+  ).lean();
+  expect(deleted.recipeIds).toEqual([]);
+  expect(deleted.deletedAt).toBeInstanceOf(Date);
+  expect(
+    await recipes.Bookmark.exists({ userId: b.actor.user._id, recipeId: id }),
+  ).toBeTruthy();
+  expect(
+    await recipes.publication.isPublic(new mongoose.Types.ObjectId(id)),
+  ).toBeTruthy();
+});
+
+const plans = '/api/v1/me/meal-plans',
+  shopping = '/api/v1/me/shopping-lists',
+  week = '2026-12-28';
+const meal = (id, servings = 2) => ({
+  mealId: randomUUID(),
+  recipeId: id,
+  day: 0,
+  slot: 'dinner',
+  servings,
+});
+it('MEAL-01..05 keeps one local Monday per owner, versions edits and copies only available recipes', async () => {
+  const id = recipeId(await published()),
+    entries = [meal(id, 4)],
+    path = plans + '/' + week,
+    key = randomUUID();
+  const draft = await recipes.service.create(a.actor, content(), randomUUID());
+  expect((await get(plans + '/by-week?week=2026-12-29', a)).status).toBe(400);
+  expect((await get(plans + '/by-week?week=' + week)).status).toBe(401);
+  expect(
+    (
+      await write(b, 'put', path, {
+        version: null,
+        entries: [meal(String(draft._id))],
+      })
+    ).status,
+  ).toBe(422);
+  const first = await Promise.all(
+    [1, 2].map(() => write(b, 'put', path, { version: null, entries }, key)),
+  );
+  expect(first.map((r) => r.body.data.version)).toEqual([0, 0]);
+  expect(
+    (await write(b, 'put', path, { version: null, entries: [] }, key)).status,
+  ).toBe(409);
+  expect(
+    (await get(plans + '/by-week?week=' + week, admin)).body.data.version,
+  ).toBeNull();
+  await identity.models.User.updateOne(
+    { _id: b.actor.user._id },
+    { 'preferences.timezone': 'America/New_York' },
+  );
+  try {
+    expect(
+      (await get(plans + '/by-week?week=' + week, b)).body.data.timezone,
+    ).toBe('Asia/Ho_Chi_Minh');
+    const copies = plans + '/2027-01-04/copy',
+      body = { sourceWeek: week, sourceVersion: 0 },
+      copyKey = randomUUID();
+    const copied = (await write(b, 'post', copies, body, copyKey)).body.data;
+    expect(copied.timezone).toBe('America/New_York');
+    expect(copied.entries[0].mealId).not.toBe(entries[0].mealId);
+    expect((await write(b, 'post', copies, body, copyKey)).body.data).toEqual(
+      copied,
+    );
+    expect((await write(b, 'post', copies, body)).status).toBe(409);
+    expect(
+      (
+        await write(b, 'put', path, {
+          version: 0,
+          entries: [{ ...entries[0], servings: 0 }],
+        })
+      ).status,
+    ).toBe(422);
+    const edits = await Promise.all(
+      [3, 5].map((servings) =>
+        write(b, 'put', path, {
+          version: 0,
+          entries: [{ ...entries[0], servings }],
+        }),
+      ),
+    );
+    expect(edits.map((r) => r.status).sort()).toEqual([200, 409]);
+    await recipes.Recipe.updateOne({ _id: id }, { status: 'draft' });
+    expect(
+      (await get(plans + '/by-week?week=' + week, b)).body.data.entries[0]
+        .title,
+    ).toBeNull();
+    expect(
+      (
+        await write(b, 'post', plans + '/2027-01-11/copy', {
+          sourceWeek: week,
+          sourceVersion: 1,
+        })
+      ).status,
+    ).toBe(422);
+    expect(
+      (await write(b, 'put', path, { version: 1, entries: [] })).body.data
+        .entries,
+    ).toEqual([]);
+    expect(
+      (
+        await write(a, 'put', path, {
+          version: null,
+          entries: [meal(String(draft._id))],
+        })
+      ).status,
+    ).toBe(200);
+  } finally {
+    await identity.models.User.updateOne(
+      { _id: b.actor.user._id },
+      { 'preferences.timezone': 'Asia/Ho_Chi_Minh' },
+    );
+  }
+});
+it('SHOP-01..05 scales and merges compatible units, preserves manual purchases and fences stale resync', async () => {
+  const ingredientId = String(ingredients[0]._id);
+  const ginger = (quantity, unit) => ({
+    ingredientId,
+    quantity,
+    unit,
+    name: 'Gừng',
+    order: 1,
+  });
+  const source = await published({ ingredients: [ginger(500, 'g')] });
+  const kilograms = await published({ ingredients: [ginger(0.2, 'kg')] });
+  const pieces = await published({
+    ingredients: [
+      ginger(1, 'củ'),
+      { name: 'Muối', quantityText: 'vừa đủ', order: 2 },
+    ],
+  });
+  const id = recipeId(source);
+  const entries = [source, kilograms, pieces].map((r) => meal(recipeId(r), 4));
+  await write(b, 'put', plans + '/' + week, { version: null, entries });
+  const input = { name: 'Đi chợ', week, planVersion: 0 },
+    key = randomUUID();
+  const list = (await write(b, 'post', shopping, input, key)).body.data,
+    path = shopping + '/' + list.listId;
+  expect(list.items.map((i) => i.quantity)).toEqual([1400, 2, null]);
+  expect(list.items[2].quantityText).toBe('vừa đủ');
+  expect((await write(b, 'post', shopping, input, key)).body.data.listId).toBe(
+    list.listId,
+  );
+  expect((await get(path, c)).status).toBe(404);
+  expect((await get(path, admin)).status).toBe(404);
+  expect((await get(shopping, b)).body.data[0].listId).toBe(list.listId);
+  const manual = {
+    name: 'Trà',
+    quantity: 1,
+    unit: 'gói',
+    group: 'Khác',
+    quantityText: '',
+  };
+  const added = (
+    await write(b, 'post', path + '/items', { version: 0, manual })
+  ).body.data;
+  const manualId = added.items.at(-1).itemId,
+    first = list.items[0].itemId;
+  await write(b, 'patch', path + '/items/' + manualId, {
+    version: 1,
+    purchased: true,
+    manual: { ...manual, name: 'Trà xanh' },
+  });
+  await write(b, 'patch', path + '/items/' + first, {
+    version: 2,
+    purchased: true,
+  });
+  const preview = async () =>
+    (await write(b, 'post', path + '/resync/preview', { version: 3 })).body
+      .data;
+  const stale = await preview();
+  await write(b, 'put', plans + '/' + week, {
+    version: 0,
+    entries: entries.map((entry) => ({ ...entry, servings: 6 })),
+  });
+  const apply = (p) =>
+    write(b, 'post', path + '/resync/apply', {
+      version: 3,
+      fingerprint: p.fingerprint,
+    });
+  expect((await apply(stale)).status).toBe(409);
+  const recipePreview = await preview();
+  await recipes.publication.updatePublished(a.actor, id, {
+    version: source.version,
+    description: 'Cập nhật nguồn sau khi xem trước.',
+  });
+  expect((await apply(recipePreview)).status).toBe(409);
+  const next = await preview();
+  expect(next.changes[0].change).toBe('increased');
+  expect((await get(path, b)).body.data.items[0].quantity).toBe(1400);
+  const updated = (await apply(next)).body.data;
+  expect(updated.items[0]).toMatchObject({
+    itemId: first,
+    quantity: 2100,
+    purchased: false,
+  });
+  expect(updated.items.at(-1)).toMatchObject({
+    name: 'Trà xanh',
+    purchased: true,
+    itemId: manualId,
+  });
+  await recipes.Recipe.updateOne({ _id: id }, { moderationStatus: 'hidden' });
+  expect(
+    (await write(b, 'post', path + '/resync/preview', { version: 4 })).status,
+  ).toBe(422);
+  expect(
+    (await write(b, 'delete', path + '/items/' + manualId, { version: 4 })).body
+      .data.items,
+  ).toHaveLength(3);
+  expect(
+    (await write(b, 'patch', path, { version: 5, status: 'archived' })).body
+      .data.status,
+  ).toBe('archived');
+  expect(
+    (await write(b, 'post', path + '/items', { version: 6, manual })).status,
+  ).toBe(409);
+});
+
+it('RECO-01..06 ranks visible candidates using permitted signals, resolves aliases and honors hard limits', async () => {
+  const { Ingredient } = catalog.models,
+    ing = ingredients[0];
+  const alias = prefix + '-ginger';
+  await Ingredient.updateOne(
+    { _id: ing._id },
+    { $addToSet: { lookupKeys: alias } },
+  );
+  const first = recipeId(await published()),
+    second = recipeId(await published());
+  const base = '/api/v1/discovery/recommendations?categoryId=' + category._id,
+    personal = base.replace('discovery', 'me');
+  const fb = '/api/v1/me/recommendation-feedback/' + first;
+  await recipes.Recipe.updateOne(
+    { _id: first },
+    {
+      ingredients: [
+        { ingredientId: ing._id, name: 'Gừng', order: 1 },
+        { ingredientId: ing._id, name: 'Gừng', order: 2 },
+        { name: 'Muối', order: 3 },
+      ],
+      tags: ['vegetarian'],
+    },
+  );
+  const matching =
+    '&pantry=' +
+    encodeURIComponent(alias) +
+    '&dietary=vegetarian&maxPrepMinutes=10&maxTotalMinutes=30&difficulty=easy';
+  const response = await get(base + matching);
+  expect(response.status, JSON.stringify(response.body)).toBe(200);
+  const publicRows = response.body.data;
+  expect(publicRows.personalized).toBe(false);
+  expect(publicRows.items).toHaveLength(1);
+  expect(publicRows.items[0]).toMatchObject({
+    matchedIngredients: ['Gừng'],
+    missingIngredients: ['Muối'],
+    matchRatio: 0.5,
+  });
+  expect((await get(base + '&maxPrepMinutes=9')).body.data.items).toEqual([]);
+  expect((await get(base + '&maxTotalMinutes=29')).body.data.items).toEqual([]);
+  expect((await get(base + '&pantry=absent')).body.data.items).toEqual([]);
+  expect(
+    (await get(base + '&excluded=' + ingredients[2]._id)).body.data.items,
+  ).toEqual([]); // unresolved Muối/Trứng
+  expect((await get(base + '&limit=25')).status).toBe(400);
+  await Promise.all(
+    [1, 2].map(() => write(b, 'put', fb, { feedback: 'not_interested' })),
+  );
+  expect((await get(personal + matching, b)).body.data.items).toHaveLength(1); // opt-out
+  expect(
+    (await get('/api/v1/me/recommendation-feedback', c)).body.meta.total,
+  ).toBe(0);
+  expect(
+    (await get('/api/v1/me/recommendation-feedback', b)).body.meta.total,
+  ).toBe(1);
+  await identity.models.User.updateOne(
+    { _id: b.actor.user._id },
+    {
+      'preferences.recommendationOptIn': true,
+      'preferences.favoriteCategoryIds': [category._id],
+    },
+  );
+  try {
+    expect((await get(personal + matching, b)).body.data.items).toEqual([]);
+    await write(b, 'delete', fb);
+    await write(b, 'put', fb, { feedback: 'positive' });
+    const ranked = (await get(personal, b)).body.data;
+    expect(ranked.personalized).toBe(true);
+    expect(ranked.items[0]).toMatchObject({
+      recipe: { recipeId: first },
+      feedback: 'positive',
+    });
+    expect(ranked.items.map((i) => i.recipe.recipeId)).toContain(second);
+    expect((await get(personal, b)).body.data).toEqual(ranked);
+    await recipes.Recipe.updateOne(
+      { _id: first },
+      { moderationStatus: 'hidden' },
+    );
+    expect(
+      (await get('/api/v1/me/recommendation-feedback', b)).body.data[0].title,
+    ).toBeNull();
+    expect((await write(b, 'delete', fb)).status).toBe(204);
+    expect((await write(b, 'put', fb, { feedback: 'positive' })).status).toBe(
+      404,
+    );
+    await identity.models.User.updateOne(
+      { _id: a.actor.user._id },
+      { status: 'suspended' },
+    );
+    expect((await get(base)).body.data.items).toEqual([]);
+  } finally {
+    await identity.models.User.updateOne(
+      { _id: b.actor.user._id },
+      {
+        'preferences.recommendationOptIn': false,
+        'preferences.favoriteCategoryIds': [],
+      },
+    );
+  }
+});
+
+it('RECO-04 diversifies tied candidates by author and category before applying the result limit', async () => {
+  const tag = prefix + '-diverse';
+  const dishes = [];
+  for (const [actor, categoryId] of [
+    [b.actor, otherCategory._id],
+    [a.actor, category._id],
+    [a.actor, category._id],
+  ]) {
+    const draft = await recipes.service.create(
+      actor,
+      {
+        ...content(),
+        categoryId: String(categoryId),
+        ingredients: [{ name: tag, quantity: 1, order: 1 }],
+      },
+      randomUUID(),
+    );
+    dishes.push(
+      recipeId(
+        await recipes.publication.publish(actor, draft._id, {
+          version: draft.version,
+        }),
+      ),
+    );
+  }
+  const response = await get(
+    '/api/v1/discovery/recommendations?pantry=' + tag + '&limit=2',
+  );
+  expect(response.body.data.items.map((i) => i.recipe.recipeId)).toEqual([
+    dishes[2],
+    dishes[0],
+  ]);
 });

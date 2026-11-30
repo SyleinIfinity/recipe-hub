@@ -37,3 +37,11 @@ Bản soạn bình luận và key của lần gửi chưa xác nhận nằm tron
 Admin chỉ liệt kê bài từng được đăng. Sau khi tác giả ngừng đăng, API quản trị loại tiêu đề khỏi cả DTO lẫn phép tìm kiếm. Màn hình quản trị không nhận URL ảnh hoặc nội dung bản nháp. Review quản trị chỉ hiển thị trên món công khai với reviewer active. Review tự xóa không xuất hiện. Review bị admin xóa chỉ giữ metadata trong danh sách quản trị. Quyết định đang xử lý có marker và version để CLI/retry hoàn tất đúng lần ghi. Với catalog, cả API ghi và danh sách mục inactive đều yêu cầu phiên admin active. [Contract](API.md)
 
 Follow và notification không cấp quyền đọc công thức. Inbox kiểm tra lại tác giả, công thức và comment/parent khi tạo đường dẫn. Nội dung bị giới hạn chỉ có trạng thái chung. ID nội bộ của sự kiện và danh tính người báo cáo nằm ngoài DTO. Các thao tác đọc dùng recipient từ session.
+
+Các action trong audit log hiện gồm quyết định trạng thái user, kiểm duyệt Recipe/Comment/Review và xử lý Report. Tạo, sửa hoặc vô hiệu hóa Category/Ingredient dùng quyền admin và concurrency của catalog. Các thao tác catalog hiện chưa xuất hiện trong audit viewer. [Schema audit](../backend/src/modules/users/audit-log.model.js)
+
+## Dữ liệu nấu ăn và gợi ý
+
+Các API thực đơn, danh sách đi chợ và phản hồi lấy owner từ phiên. Cả admin cũng phải qua điều kiện owner. Private read dùng `private, no-store`. Khi đọc thực đơn hoặc tạo snapshot, service lấy công thức đang public hoặc bản thuộc owner và còn hiệu lực. Khi mất quyền, thực đơn giữ vị trí bữa để người dùng có thể xóa hoặc thay món. Snapshot chỉ giữ các trường nguyên liệu đã được phép đọc lúc tạo.
+
+Gợi ý áp visibility và bộ lọc cứng trước khi trả DTO. API tách bộ lọc chủ động với tín hiệu hành vi theo consent. Tùy chọn `explain=1` trên endpoint cá nhân cho phép server gửi các câu dựng sẵn từ dữ liệu công khai của một món đến model loopback. Model chọn một chỉ số, server kiểm tra và tự dựng câu trả về. Timeout, quota, response lỗi hay model tắt đều dùng câu xác định trước. [Giải thích](../backend/src/modules/recommendations/explanation.js)

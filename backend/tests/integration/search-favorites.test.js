@@ -785,6 +785,35 @@ it('SRCH-37..40 executionStats on 5000 recipes, bounded indexed pipelines and no
   expect(indexes.find((v) => v.name === 'userId_1_recipeId_1').unique).toBe(
     true,
   );
+  const httpP95Ms = {};
+  if (process.env.RECIPE_HTTP_BENCHMARK === '1') {
+    const paths = {
+      feed: () => request(app).get('/api/v1/recipes'),
+      detail: () => request(app).get('/api/v1/recipes/' + visible[0].slug),
+      recommendations: () =>
+        request(app).get('/api/v1/discovery/recommendations'),
+      createDraft: () =>
+        a.client
+          .post('/api/v1/recipes')
+          .set('X-CSRF-Token', a.token)
+          .set('Idempotency-Key', randomUUID())
+          .send({ title: 'Benchmark draft' }),
+    };
+    for (const [label, send] of Object.entries(paths)) {
+      const elapsed = [];
+      for (let i = 0; i <= 20; i++) {
+        const start = performance.now();
+        const response = await send();
+        const ms = performance.now() - start;
+        expect(response.status).toBe(label === 'createDraft' ? 201 : 200);
+        if (i > 0) elapsed.push(ms);
+      }
+      elapsed.sort((x, y) => x - y);
+      httpP95Ms[label] = Math.ceil(
+        elapsed[Math.ceil(0.95 * elapsed.length) - 1],
+      );
+    }
+  }
   const output = new URL(
     '../../../test-results/verification/',
     import.meta.url,
@@ -795,6 +824,9 @@ it('SRCH-37..40 executionStats on 5000 recipes, bounded indexed pipelines and no
     JSON.stringify(
       {
         dataset: 5000,
+        ...(Object.keys(httpP95Ms).length
+          ? { httpSamplesPerRoute: 20, httpP95Ms }
+          : {}),
         measurements: evidence,
         favorites: 100,
         bookmarks: 100,

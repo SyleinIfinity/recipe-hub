@@ -40,6 +40,16 @@ test.afterAll(async () => {
       await kitchen.identity.models.User.find({ email: { $in: emails } })
     ).map((u) => u._id);
     await Promise.all([
+      kitchen.recipes.social.models.Feedback.deleteMany({
+        userId: { $in: ids },
+      }),
+      ...[
+        kitchen.recipes.social.models.MealPlan,
+        kitchen.recipes.social.models.ShoppingList,
+      ].map((model) => model.deleteMany({ ownerId: { $in: ids } })),
+      kitchen.recipes.social.models.Collection.deleteMany({
+        ownerId: { $in: ids },
+      }),
       kitchen.recipes.social.models.Follow.deleteMany({
         followerId: { $in: ids },
       }),
@@ -643,4 +653,274 @@ test('Community, independent personal libraries and owner replies persist for tw
   } finally {
     await context.close();
   }
+});
+
+test('Collections persist order, share only visible recipes and revoke the share on delete', async ({
+  page,
+  browser,
+}) => {
+  const { email } = await account(page, 'Người giữ bộ sưu tập');
+  const user = await kitchen.identity.models.User.findOne({ email });
+  const actor = { user },
+    dishes = [];
+  for (const title of ['Canh bí đỏ', 'Cơm gừng']) {
+    const draft = await kitchen.recipes.service.create(
+      actor,
+      {
+        title,
+        description: 'Món ăn gia đình dễ chuẩn bị.',
+        categoryId: category.id,
+        difficulty: 'easy',
+        servings: 2,
+        prepMinutes: 5,
+        cookMinutes: 10,
+        ingredients: [{ name: 'Gừng', quantity: 1, order: 1 }],
+        steps: [{ order: 1, instruction: 'Nấu chín và dùng nóng.' }],
+      },
+      randomUUID(),
+    );
+    dishes.push(
+      await kitchen.recipes.publication.publish(actor, draft._id, {
+        version: draft.version,
+      }),
+    );
+  }
+  await page.getByRole('link', { name: 'Bộ sưu tập', exact: true }).click();
+  await label(page, 'Tên bộ sưu tập mới').fill('Bữa cơm nhà');
+  await btn(page, 'Tạo bộ sưu tập').click();
+  await expect(
+    page.getByRole('heading', { name: 'Bữa cơm nhà' }),
+  ).toBeVisible();
+  const ownerUrl = page.url();
+  for (const dish of dishes) {
+    await page.goto('/recipes/' + dish.slug);
+    await btn(page, 'Thêm vào bộ sưu tập').click();
+    await btn(page.getByRole('dialog'), 'Bữa cơm nhà').click();
+    await expect(
+      page.getByText('Đã có món trong bộ sưu tập “Bữa cơm nhà”.'),
+    ).toBeVisible();
+  }
+  await page.goto(ownerUrl);
+  await btn(page, 'Lên · Cơm gừng').click();
+  await label(page, 'Quyền xem').selectOption('public');
+  await label(page, 'Mô tả').fill('Hai món cho bữa tối.');
+  await btn(page, 'Lưu thay đổi').click();
+  const share = page.getByRole('link', { name: 'Mở trang chia sẻ công khai' });
+  await expect(share).toBeVisible();
+  const guest = await browser.newPage();
+  try {
+    await kitchen.route(guest);
+    await guest.goto(await share.getAttribute('href'));
+    await expect(guest.locator('.recipe-card h3')).toHaveText([
+      'Cơm gừng',
+      'Canh bí đỏ',
+    ]);
+    await capture(page, 'collections');
+    const collectionId = new URL(ownerUrl).pathname.split('/').at(-1);
+    await kitchen.recipes.social.models.Collection.updateOne(
+      { _id: collectionId },
+      { $set: { description: 'Thay đổi từ phiên khác' }, $inc: { version: 1 } },
+    );
+    await label(page, 'Mô tả').fill('Nội dung đang soạn');
+    await btn(page, 'Lưu thay đổi').click();
+    await expect(btn(page, 'Tải lại bản trên máy chủ')).toBeVisible();
+    await expect(label(page, 'Mô tả')).toHaveValue('Nội dung đang soạn');
+    await expect(btn(page, 'Lưu thay đổi')).toBeDisabled();
+    await btn(page, 'Tải lại bản trên máy chủ').click();
+    await expect(label(page, 'Mô tả')).toHaveValue('Thay đổi từ phiên khác');
+    await kitchen.recipes.Recipe.updateOne(
+      { _id: dishes[1]._id },
+      { moderationStatus: 'hidden' },
+    );
+    await guest.reload();
+    await expect(guest.locator('.recipe-card h3')).toHaveText(['Canh bí đỏ']);
+    await page.reload();
+    await btn(page, 'Bỏ · Món không còn công khai').click();
+    await btn(page, 'Lưu thay đổi').click();
+    await expect(page.locator('.collection-items li')).toHaveCount(1);
+    await expect(btn(page, 'Lưu thay đổi')).toBeDisabled();
+    page.once('dialog', (dialog) => dialog.accept());
+    await btn(page, 'Xóa bộ sưu tập').click();
+    await expect(page).toHaveURL(/\/my\/collections$/);
+    const revoked = guest.waitForResponse(
+      (r) =>
+        r.url().endsWith('/api/v1/collections/' + collectionId) &&
+        r.status() === 404,
+    );
+    await guest.reload();
+    await revoked;
+    await expect(
+      guest.getByRole('heading', { name: 'Bữa cơm nhà' }),
+    ).toHaveCount(0);
+  } finally {
+    await guest.close();
+  }
+});
+
+test('Cooking workspace saves meals, copies a week and resyncs a shopping snapshot without losing manual purchases', async ({
+  page,
+}) => {
+  const { email } = await account(page, 'Đầu bếp đi chợ');
+  const user = await kitchen.identity.models.User.findOne({ email });
+  await kitchen.recipes.service.create(
+    { user },
+    {
+      title: 'Canh bí',
+      servings: 2,
+      ingredients: [{ name: 'Bí đỏ', quantity: 500, unit: 'g', order: 1 }],
+    },
+    randomUUID(),
+  );
+  const week = '/my/meal-plans?week=2026-12-28';
+  await page.goto('/account');
+  await btn(page, 'Tổng quan bếp của tôi').click();
+  await expect(
+    page.getByRole('listitem').filter({
+      has: page.getByRole('link', { name: 'Công thức', exact: true }),
+    }),
+  ).toHaveText('Công thức1');
+  await page.goto('/my/recipes');
+  await page.getByRole('link', { name: 'Thực đơn tuần' }).click();
+  await page.goto(week);
+  await btn(page, 'Thêm món · Thứ Hai').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Nguồn công thức').selectOption('own');
+  await btn(dialog, 'Canh bí').click();
+  await label(page, 'Khẩu phần').fill('4');
+  await btn(page, 'Lưu thực đơn').click();
+  await expect(btn(page, 'Tạo danh sách đi chợ')).toBeEnabled();
+  await page.reload();
+  await expect(label(page, 'Khẩu phần')).toHaveValue('4');
+  await capture(page, 'meal-planner');
+  const second = await page.context().newPage();
+  try {
+    await kitchen.route(second);
+    await second.goto(week);
+    await label(second, 'Khẩu phần').fill('5');
+    await btn(second, 'Lưu thực đơn').click();
+    await expect(btn(second, 'Tạo danh sách đi chợ')).toBeEnabled();
+  } finally {
+    await second.close();
+  }
+  await label(page, 'Khẩu phần').fill('6');
+  await btn(page, 'Lưu thực đơn').click();
+  await expect(btn(page, 'Tải lại bản trên máy chủ')).toBeVisible();
+  await expect(label(page, 'Khẩu phần')).toHaveValue('6');
+  await btn(page, 'Tải lại bản trên máy chủ').click();
+  await expect(label(page, 'Khẩu phần')).toHaveValue('5');
+  await label(page, 'Khẩu phần').fill('4');
+  await btn(page, 'Lưu thực đơn').click();
+  await expect(btn(page, 'Tạo danh sách đi chợ')).toBeEnabled();
+  await btn(page, 'Tuần sau').click();
+  await btn(page, 'Sao chép tuần trước').click();
+  await btn(page, 'Xác nhận sao chép').click();
+  await expect(label(page, 'Khẩu phần')).toHaveValue('4');
+  await btn(page, 'Tuần trước').click();
+  await btn(page, 'Tạo danh sách đi chợ').click();
+  await expect(page.getByRole('checkbox', { name: 'Bí đỏ' })).toBeVisible();
+  const listUrl = page.url();
+  await label(page, 'Tên mặt hàng').fill('Trà xanh');
+  await btn(page, 'Thêm mặt hàng').click();
+  await page.getByRole('checkbox', { name: 'Trà xanh' }).click();
+  await expect(page.getByText(/Đã mua 1\/2 mục/)).toBeVisible();
+  await page.goto(week);
+  await label(page, 'Khẩu phần').fill('6');
+  await btn(page, 'Lưu thực đơn').click();
+  await expect(btn(page, 'Tạo danh sách đi chợ')).toBeEnabled();
+  await page.goto(listUrl);
+  await btn(page, 'Xem trước đồng bộ').click();
+  await expect(page.getByText(/Tăng lượng · Bí đỏ/)).toBeVisible();
+  await btn(page, 'Áp dụng thay đổi').click();
+  await expect(page.getByRole('checkbox', { name: 'Trà xanh' })).toBeChecked();
+  await capture(page, 'shopping-list');
+  await btn(page, 'Lưu trữ danh sách').click();
+  await expect(btn(page, 'Mở lại danh sách')).toBeVisible();
+});
+
+test('Recommendation discovery filters real ingredients and time, switches consent and deletes feedback', async ({
+  page,
+}) => {
+  const { email } = await account(page, 'Người tìm món');
+  const user = await kitchen.identity.models.User.findOne({ email });
+  const dish = await kitchen.recipes.service.create(
+    { user },
+    {
+      title: 'Canh gừng thử bếp',
+      description: 'Món canh nấu với gừng.',
+      categoryId: category.id,
+      difficulty: 'easy',
+      servings: 2,
+      prepMinutes: 5,
+      cookMinutes: 10,
+      ingredients: [
+        { name: 'Gừng tươi', quantity: 10, unit: 'g', order: 1 },
+        { name: 'Đậu phụ', quantity: 200, unit: 'g', order: 2 },
+      ],
+      steps: [{ order: 1, instruction: 'Nấu chín và dùng nóng.' }],
+    },
+    randomUUID(),
+  );
+  await kitchen.recipes.publication.publish({ user }, dish._id, {
+    version: dish.version,
+  });
+  await page.goto('/recipes');
+  await page.getByRole('link', { name: 'Gợi ý theo nguyên liệu' }).click();
+  async function filter(minutes) {
+    await label(page, 'Nguyên liệu đang có').fill('Gừng tươi');
+    await label(page, 'Danh mục').selectOption(category.id);
+    await label(page, 'Tổng thời gian tối đa (phút)').fill(String(minutes));
+    await btn(page, 'Tìm món phù hợp').click();
+  }
+  await filter(10);
+  await expect(page.getByText(/Chưa có món đáp ứng/)).toBeVisible();
+  await filter(20);
+  await expect(page.getByText('Cần thêm: Đậu phụ')).toBeVisible();
+  await expect(btn(page, 'Không quan tâm')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Cài đặt cá nhân hóa' }).click();
+  const consent = page.getByRole('checkbox', {
+    name: /Cho phép dùng danh mục/,
+  });
+  await consent.check();
+  await btn(page, 'Lưu thay đổi').click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Đã lưu thay đổi tài khoản.' }),
+  ).toBeVisible();
+  await page.goto('/recommendations');
+  await filter(20);
+  await expect(page.getByText('Cần thêm: Đậu phụ')).toBeVisible();
+  await capture(page, 'recommendations');
+  await btn(page, 'Không quan tâm').click();
+  await expect(page.getByText(/Chưa có món đáp ứng/)).toBeVisible();
+  await btn(page, 'Quản lý phản hồi').click();
+  await btn(page, 'Xóa phản hồi').click();
+  await expect(page.getByText('Cần thêm: Đậu phụ')).toBeVisible();
+  await page.getByRole('link', { name: 'Cài đặt cá nhân hóa' }).click();
+  await consent.uncheck();
+  await btn(page, 'Khẩu vị và nguyên liệu').click();
+  await page.getByRole('checkbox', { name: 'Ăn chay', exact: true }).check();
+  await btn(page, 'Lưu thay đổi').click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Đã lưu thay đổi tài khoản.' }),
+  ).toBeVisible();
+  await page.goto('/recommendations');
+  await expect(
+    page.getByRole('heading', { name: 'Món gợi ý', exact: true }),
+  ).toBeVisible();
+  await filter(20);
+  await expect(page.getByText(/Chưa có món đáp ứng/)).toBeVisible();
+  await page.getByRole('link', { name: 'Cài đặt cá nhân hóa' }).click();
+  await btn(page, 'Khẩu vị và nguyên liệu').click();
+  const vegetarian = page.getByRole('checkbox', {
+    name: 'Ăn chay',
+    exact: true,
+  });
+  await expect(vegetarian).toBeChecked();
+  await vegetarian.uncheck();
+  await btn(page, 'Lưu thay đổi').click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Đã lưu thay đổi tài khoản.' }),
+  ).toBeVisible();
+  await page.goto('/recommendations');
+  await filter(20);
+  await expect(page.getByText('Cần thêm: Đậu phụ')).toBeVisible();
 });

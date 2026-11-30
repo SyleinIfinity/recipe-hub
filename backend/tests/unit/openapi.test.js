@@ -29,9 +29,9 @@ const spec = loadSpec();
 const validates = schemaValidator(spec);
 it('DOC-01..04/09/10/13/14/21/22 validates OAS and actual route-factory inventory offline', async () => {
   expect(await validateContract(spec)).toEqual({
-    paths: 70,
-    operations: 84,
-    schemas: 62,
+    paths: 87,
+    operations: 108,
+    schemas: 73,
   });
 });
 it.each(['ref', 'operationId', 'path', 'csrf', '204'])(

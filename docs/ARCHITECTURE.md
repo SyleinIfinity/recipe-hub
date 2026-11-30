@@ -29,7 +29,7 @@ Trong development, Vite proxy `/api` về backend để trình duyệt dùng cù
 3. **Media.** Upload cấp một asset tạm. Save gắn tham chiếu vào công thức hoặc hồ sơ. Gateway đọc ảnh theo tham chiếu hiện tại. Worker xử lý intent và thu hồi ảnh đủ điều kiện. [Media lifecycle](MEDIA.md)
 4. **Recovery.** Hệ thống hỗ trợ MongoDB standalone. Với thao tác liên collection, service lưu intent bền vững, dùng CAS trên document canonical, chặn tranh chấp bằng fence rồi đối soát các bước phụ. API chỉ trả thành công theo xác nhận của từng contract. [ADR 006](adr/006-media-lifecycle-and-reconciliation.md) · [ADR 010](adr/010-social-interactions-and-moderation.md)
 
-[DATABASE.md](DATABASE.md) tra collection và index. [ROADMAP.md](ROADMAP.md) theo dõi phần danh sách chủ sở hữu, giao diện cộng đồng và các hợp đồng chưa có.
+[DATABASE.md](DATABASE.md) tra collection và index. [ROADMAP.md](ROADMAP.md) ghi các gate đã chạy, phạm vi của từng bằng chứng và phần cần xác minh ở môi trường đích.
 
 Recipe đã xuất bản là bài viết cộng đồng. Hai collection độc lập ghi nhận lượt thích và món đã lưu. MongoDB lấy trang theo visibility, rồi tính số bình luận và lượt thích cho các ID thuộc trang. Frontend lấy trạng thái cá nhân qua một truy vấn batch.
 
@@ -38,3 +38,7 @@ Editor dựng preview từ state cục bộ bằng hai component trình bày c�
 ## Phân phối thông báo trên MongoDB standalone
 
 Tiến trình API chạy worker mỗi 5 giây, một lượt tại một thời điểm trong từng process. Worker xử lý tối đa 10 nguồn đến hạn cho mỗi loại, tối đa 40 quan hệ theo dõi cho một lô xuất bản. Publication xét quan hệ được tạo tới thời điểm đăng lần đầu và còn tồn tại khi xử lý. Người dùng và tùy chọn nhận được kiểm tra khi gửi. Reply gửi tới người viết bình luận cha, bình luận gốc gửi tới chủ món. Quyết định báo cáo là thông báo hệ thống riêng cho người gửi. Khi bỏ theo dõi, hệ thống hoàn tất sự kiện của lần theo dõi đó trước khi xóa quan hệ. Retry ghi lại cùng event key. [Worker](../backend/src/modules/network/notification-worker.js)
+
+## Không gian nấu ăn
+
+[Cooking](../backend/src/modules/cooking/) dùng cùng phép đổi khẩu phần với trang chi tiết. Đọc theo tuần nạp Recipe theo lô và kiểm quyền ở server. Shopping lưu snapshot riêng để người đi chợ chỉnh sửa trên điện thoại trong khi tác giả tiếp tục cập nhật món. [Recommendations](../backend/src/modules/recommendations/) tái sử dụng public Recipe DTO, catalog lookup keys và summary tương tác. React mở các màn hình này từ thư viện, Khám phá và Tài khoản qua [feature registry](../frontend/src/app/registry.js).

@@ -4,6 +4,8 @@
 
 ## Collections hiện hành
 
+Đối chiếu model registration với `listCollections` trên MongoDB test ngày 30/11/2026 cho 19 collection. Danh tính và quản trị dùng `user`, `auth_sessions`, `auth_tokens`, `audit_logs`. Công thức và catalog dùng `recipes`, `categories`, `ingredients`, `media_assets`. Cộng đồng dùng `favorites`, `bookmarks`, `reviews`, `comments`, `reports`, `follows`, `notifications`. Không gian nấu ăn dùng `recipe_collections`, `meal_plans`, `shopping_lists`, `recommendation_feedback`.
+
 `ObjectId` là reference, trừ khi ghi rõ khác. Bảng nêu trường và index quan trọng cho nghiệp vụ. Các trường nội bộ và mặc định đầy đủ nằm trong model liên kết.
 
 | Collection                                                              | Trường và quan hệ                                                                                                                                                                        | Ràng buộc và trạng thái                                                                                                                                                                                                      |
@@ -78,3 +80,17 @@ Danh sách kiểm duyệt đánh giá sắp xếp theo index `{ createdAt: -1, _
 `notifications` lưu người nhận, loại sự kiện, ID đích, thời gian tạo và đọc. Unique theo `recipientId, eventKey`, với index danh sách theo người nhận và thời gian, cùng index trạng thái đọc. Giữ lịch sử đến khi có chính sách retention riêng. Mỗi lần theo dõi lại tạo ID quan hệ mới.
 
 Thời điểm đến hạn xử lý `notificationDueAt` được ghi cùng thay đổi canonical của Follow, lần xuất bản đầu, Comment hoàn tất hoặc Report được quyết định. Mỗi collection có partial index theo thời điểm đến hạn và ID. Recipe lưu thêm cursor nhận thông báo. Document cũ thiếu marker giữ nguyên lịch sử. Worker ghi notification bằng upsert trước khi tiến cursor theo CAS. Khi lỗi, một lô có thể chạy lại. Unique index khử trùng theo sự kiện và người nhận.
+
+## Bộ sưu tập công thức
+
+[RecipeCollection](../backend/src/modules/collections/collection.model.js) lưu tối đa 100 ObjectId món duy nhất theo thứ tự trong `recipe_collections`. Giới hạn này cho phép thay toàn bộ thứ tự, thêm/bỏ món hoặc xóa mềm kèm dọn membership bằng một CAS trên cùng document. Hai index phục vụ danh sách theo owner và theo owner/visibility cùng điều kiện deletedAt, thứ tự createdAt và ID. Unique owner/creationKey cùng fingerprint nội dung ban đầu vẫn có hiệu lực trên tombstone. Các index được tạo khi khởi động. Đây là collection mới, không cần backfill Recipe. Ảnh bìa được suy ra khi đọc từ món còn công khai đầu tiên có ảnh theo thứ tự của chủ sở hữu.
+
+## Thực đơn, danh sách đi chợ và phản hồi gợi ý
+
+| Collection                | Trạng thái canonical                                                                                                                | Ràng buộc và truy vấn                                                                                                                                       |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `meal_plans`              | Một document cho owner và ngày thứ Hai. Lưu múi giờ tại lúc tạo, tối đa 56 bữa có UUID và tham chiếu Recipe.                        | Unique owner/week dùng để mở hoặc copy tuần. Unique owner/creationKey chống tạo lặp. Đổi giờ tài khoản vẫn đọc được tuần cũ bằng ngày thứ Hai đã lưu.       |
+| `shopping_lists`          | Snapshot riêng theo owner, tuần nguồn và version nguồn, tối đa 400 mục. Lưu lượng số hoặc chữ, đơn vị, nhóm, UUID và thời điểm mua. | Unique owner/creationKey. Index owner/createdAt/_id phục vụ lịch sử. Mỗi lần sửa thay document theo version. Archive giữ cả mục thủ công và lịch sử đã mua. |
+| `recommendation_feedback` | Mỗi owner và Recipe giữ phản hồi hiện tại cho đến khi người dùng xóa.                                                               | Unique userId/recipeId cho upsert. Index userId/createdAt/_id cho trang quản lý phản hồi.                                                                   |
+
+Khóa tạo kèm fingerprint được lưu cùng document của tuần hoặc danh sách. Các collection và index mới được khởi tạo khi lắp module. Việc thêm chúng không cần backfill Recipe. Bản xem trước đồng bộ bao gồm version danh sách, version thực đơn, version công thức và các mục sinh ra. MongoDB standalone cho phép kiểm phiên bản và cập nhật danh sách nguyên tử trong một document. Một thay đổi công thức diễn ra sau lần đọc nguồn cuối có thể xuất hiện ở lượt đồng bộ kế tiếp. [Models](../backend/src/modules/cooking/cooking.models.js) · [Đồng bộ](../backend/src/modules/cooking/cooking.service.js)

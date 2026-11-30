@@ -1,0 +1,92 @@
+.cooking-workspace {
+  overflow-wrap: anywhere;
+}
+.cook-fields {
+  min-inline-size: 0;
+  border: 0;
+  padding: 0;
+  margin: 1rem 0;
+}
+.cook-toolbar,
+.manual-item,
+.shopping-items li {
+  display: flex;
+  align-items: end;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-block: 1rem;
+}
+.cooking-workspace label,
+.kitchen-picks label {
+  display: grid;
+  gap: 0.3rem;
+}
+.cooking-workspace input,
+.cooking-workspace select,
+.decision-dialog select {
+  max-width: 100%;
+  border: 1px solid var(--rh-color-border-control);
+  border-radius: var(--rh-radius-control);
+  background: var(--rh-color-surface-primary);
+  color: inherit;
+  padding: 0.5rem;
+  font: inherit;
+}
+.cooking-workspace input[type='number'] {
+  width: 7rem;
+}
+.week-days {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 1rem;
+}
+.week-day {
+  padding: 1rem;
+  border-top: 2px solid var(--rh-color-border-subtle);
+  min-width: 0;
+}
+.week-day h2 {
+  font-size: 1.15rem;
+  margin-block: 0 0.75rem;
+}
+.meal-entry {
+  padding-block: 0.6rem;
+}
+.kitchen-picks,
+.shopping-items {
+  list-style: none;
+  padding: 0;
+}
+.kitchen-picks li,
+.shopping-items li {
+  margin: 0.4rem 0;
+}
+.shopping-items li {
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--rh-color-border-subtle);
+}
+.shopping-items label {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 44px;
+}
+.manual-item h2 {
+  width: 100%;
+}
+
+.recommend-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+  align-items: end;
+  margin: 1.5rem 0;
+}
+.recommendation-row {
+  min-width: 0;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--rh-color-border-subtle);
+}

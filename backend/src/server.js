@@ -38,6 +38,7 @@ export async function startServer(
       logger,
     });
     const recipes = await createRecipes({
+      explanationModel: config.RECOMMENDATION_LOCAL_MODEL,
       connection: database.connection,
       identity,
       catalog,

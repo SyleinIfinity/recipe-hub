@@ -148,6 +148,33 @@ Swagger, spec JSON và static assets của docs thuộc phần phục vụ tài 
 - `PATCH /api/v1/me/notifications/{notificationId}/read`
 - `POST /api/v1/me/notifications/read-all`
 
+- `GET /api/v1/me/collections`
+- `POST /api/v1/me/collections`
+- `GET /api/v1/me/collections/{collectionId}`
+- `PATCH /api/v1/me/collections/{collectionId}`
+- `DELETE /api/v1/me/collections/{collectionId}`
+- `GET /api/v1/collections/{collectionId}`
+- `GET /api/v1/users/{userId}/collections`
+
+- `GET /api/v1/me/meal-plans/by-week`
+- `PUT /api/v1/me/meal-plans/{week}`
+- `POST /api/v1/me/meal-plans/{week}/copy`
+- `GET /api/v1/me/shopping-lists`
+- `POST /api/v1/me/shopping-lists`
+- `GET /api/v1/me/shopping-lists/{listId}`
+- `PATCH /api/v1/me/shopping-lists/{listId}`
+- `POST /api/v1/me/shopping-lists/{listId}/items`
+- `PATCH /api/v1/me/shopping-lists/{listId}/items/{itemId}`
+- `DELETE /api/v1/me/shopping-lists/{listId}/items/{itemId}`
+- `POST /api/v1/me/shopping-lists/{listId}/resync/preview`
+- `POST /api/v1/me/shopping-lists/{listId}/resync/apply`
+
+- `GET /api/v1/discovery/recommendations`
+- `GET /api/v1/me/recommendations`
+- `GET /api/v1/me/recommendation-feedback`
+- `PUT /api/v1/me/recommendation-feedback/{recipeId}`
+- `DELETE /api/v1/me/recommendation-feedback/{recipeId}`
+
 <!-- live-operations:end -->
 
 </details>
@@ -162,3 +189,21 @@ Swagger, spec JSON và static assets của docs thuộc phần phục vụ tài 
 Khách có thể đếm và xem danh sách tài khoản active của hồ sơ active. Session xác định chủ thể của PUT/DELETE following, membership và feed. Theo dõi lại PUT trả cùng trạng thái. DELETE vẫn dùng được khi tác giả bị khóa. Không thể tự theo dõi. Feed áp policy công khai trước khi đếm và phân trang theo ngày xuất bản đầu tiên, sau đó ID.
 
 Hộp thông báo riêng hỗ trợ `page`, `limit` (tối đa 50) và `status=all|unread|read`. Link được xác định lại khi đọc. Người gửi report chỉ thấy kết quả chấp nhận/bác bỏ của chính mình. PATCH read chỉ đổi trạng thái lần đầu. POST read-all nhận `cutoff` do danh sách trả về và chỉ đánh dấu thông báo tạo trước thời điểm đó. Cả hai trả 204. Các mutation dùng CSRF.
+
+## Bộ sưu tập
+
+Từ `/api/v1`, POST `/me/collections` nhận tên, mô tả và quyền xem (mặc định private), với session, CSRF và Idempotency-Key UUID v4. Retry cùng payload trả bộ sưu tập hiện tại, nếu đã xóa trả 404. GET cùng đường dẫn phân trang theo createdAt và ID giảm dần. GET theo ID của owner trả metadata, version, thứ tự ID đã lưu và các thẻ món hiện còn công khai. PATCH nhận version và các trường thay đổi. Khi gửi recipeIds, client gửi toàn bộ thứ tự mới, tối đa 100 ID khác nhau. Món thêm mới phải công khai. DELETE nhận version trong JSON và trả 204. Khi gặp 409, đọc lại trước khi quyết định. Sau mất phản hồi PATCH/DELETE, kiểm tra lại chi tiết.
+
+GET `/collections/{collectionId}` và `/users/{userId}/collections` chỉ hiển thị bộ sưu tập public thuộc tài khoản active. Chi tiết dùng visibility hiện tại của món và tác giả để chọn cả thẻ lẫn ảnh bìa. ID của món không còn công khai chỉ còn trong danh sách quản lý membership của owner.
+
+## Thực đơn và danh sách đi chợ
+
+`GET /me/meal-plans/by-week` nhận ngày thứ Hai dạng YYYY-MM-DD. Khi bỏ tuần, API lấy thứ Hai tại múi giờ trong tài khoản. Tuần chưa tạo trả `version: null` và mảng rỗng. Lần lưu đầu gửi cùng giá trị null và Idempotency-Key. Các lần sửa gửi version đã đọc. Copy gửi tuần nguồn, version nguồn và key mới cho tuần đích chưa có. Replay của cùng thao tác trả tài nguyên đã tạo. Đổi payload với key cũ hoặc chọn tuần đích đã tồn tại trả 409. Mỗi bữa có UUID riêng, ngày 0–6 và 1–100 khẩu phần.
+
+Danh sách đi chợ được tạo từ version tuần đã chọn. Món mất quyền đọc, thiếu nguyên liệu hoặc thiếu khẩu phần gốc trả 422. Danh sách đã tạo giữ tên và lượng nguyên liệu tại thời điểm sinh. Chủ sở hữu có thể thêm mục thủ công, đánh dấu mua, lưu trữ hoặc mở lại. Preview đồng bộ trả các thay đổi, version và fingerprint. Apply dựng lại đề xuất từ nguồn hiện hành và so fingerprint trước khi ghi bằng CAS. Khi nhận 409, cần tải lại và xem đề xuất mới. Chi tiết schema, mã lỗi và header theo từng route nằm trong [OpenAPI](../backend/src/openapi/openapi.yaml).
+
+## Gợi ý món
+
+Endpoint discovery nhận danh sách tên nguyên liệu, danh mục, độ khó, giới hạn phút chuẩn bị/tổng thời gian, khẩu vị, ID loại trừ và giới hạn 1–24 kết quả. Endpoint cá nhân dùng cùng bộ lọc cùng các hạn chế được chủ tài khoản lưu. Kết quả trả loại nguyên liệu khớp/còn thiếu, tỷ lệ theo loại và lý do. Tập xét gồm tối đa 80 món công khai gần nhất sau bộ lọc thời gian, độ khó, tag và danh mục. Khi có loại trừ, công thức còn nguyên liệu chưa xác định cũng bị loại.
+
+Điểm gồm tỷ lệ khớp nguyên liệu (0,55), danh mục đã chọn (0,15), danh mục từ lượt thích (0,10), phản hồi tích cực (0,10) và rating (0,10). Rating dùng trung bình chia 5 nhân với `count/(count+5)`. Sau mỗi lựa chọn, mức trừ là 0,20 cho mỗi lần lặp tác giả và 0,10 cho mỗi lần lặp danh mục. Ngày đăng và ID phân định khi bằng điểm. Chỉ dùng lượt thích, danh mục quan tâm và phản hồi khi bật cá nhân hóa. Phản hồi lưu độc lập và người dùng có thể xóa kể cả sau khi món bị ẩn. [Service](../backend/src/modules/recommendations/recommendations.js)

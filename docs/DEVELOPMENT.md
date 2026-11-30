@@ -55,3 +55,11 @@ Trong cấu hình fake offline, dùng UI tạo tài khoản và công thức vă
 Với external timeout, ghi operation, thời gian, mã lỗi đã lọc và mức xác minh. Chỉ retry hữu hạn cho tác vụ an toàn và idempotent. Với kết quả ghi chưa rõ, đối soát thay vì phát lại mù. [Quyết định DEC-BE12-002](archive/README.md#các-mốc-và-tài-liệu-thay-thế)
 
 Lệnh `node backend/scripts/social-reconcile.js --limit 20` từ root thống kê các intent bình luận, kiểm duyệt và trạng thái tài khoản cần đối soát trong database được cấu hình. Chạy mặc định là dry-run. `--apply` mới ghi. Quyết định tài khoản cũ thiếu version không đủ bằng chứng để CLI phát lại.
+
+## Giải thích gợi ý và vận hành
+
+Lõi gợi ý chạy trực tiếp với MongoDB. Mặc định để trống `RECOMMENDATION_LOCAL_MODEL`. Nếu môi trường đã có Ollama trên loopback cổng 11434, quản trị viên có thể cấu hình tên model sẵn có. Backend giới hạn một request đồng thời, tám request/phút mỗi process và timeout 1,8 giây. Cấu hình test dùng transport kiểm soát.
+
+Trước rollout, so sánh index thực tế với model, kiểm tra health/readiness, HTTPS, cookie, allowlist và quyền của tài khoản DB. Worker thông báo chạy cùng API mỗi 5 giây. Scheduler cleanup media hiện chỉ bật ở non-production theo cấu hình. Trước khi mở ghi ảnh ở production, cần bố trí worker có quyền và chính sách retry tương ứng. Khi diễn tập backup/restore, lấy bản sao có thời điểm xác định trong cửa sổ ngừng ghi, phục hồi vào database cách ly rồi so số document, index unique/TTL và các tham chiếu asset. Media provider cần phương án khôi phục riêng. Kết quả chạy local không xác nhận đã diễn tập với dữ liệu production.
+
+Dùng `node backend/scripts/recipe-hub-seed.mjs --status` để đếm tài khoản theo identity seed, Recipe theo author và creation key, danh mục theo slug và số tên nguyên liệu khớp catalog trên MongoDB local cổng 27019. Lệnh chỉ đọc và không khởi tạo model/index hay gọi dịch vụ ảnh. Số lượng đã import có thể khác dataset đóng gói.

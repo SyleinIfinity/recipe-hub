@@ -433,6 +433,18 @@ test('FE04 search, filters, paging, Back/Forward, detail and profile use real AP
 test('FE04 public screens desktop/mobile snapshots and private visibility', async ({
   page,
 }) => {
+  await page.addInitScript(() => {
+    if (
+      PerformanceObserver.supportedEntryTypes.includes(
+        'largest-contentful-paint',
+      )
+    ) {
+      new PerformanceObserver((records) => {
+        window.listLcp = records.getEntries().at(-1).startTime;
+      }).observe({ type: 'largest-contentful-paint', buffered: true });
+    }
+  });
+  const measurements = [];
   for (const [width, height] of [
     [1440, 900],
     [390, 844],
@@ -452,8 +464,20 @@ test('FE04 public screens desktop/mobile snapshots and private visibility', asyn
       await page.evaluate(() => document.fonts.ready);
       await noOverflow(page);
       await capture(page, `${name}-${width}x${height}`);
+      if (name === 'explore') {
+        await expect(page.locator('.recipe-card')).toHaveCount(4);
+        await expect
+          .poll(() => page.evaluate(() => window.listLcp))
+          .toBeGreaterThan(0);
+        measurements.push({
+          width,
+          height,
+          observedLcpMs: await page.evaluate(() => Math.round(window.listLcp)),
+        });
+      }
     }
   }
+  await writeVerification('explore-paint.json', JSON.stringify(measurements));
   for (const r of rows.slice(4)) {
     await page.goto('/recipes/' + r.slug);
     await expect(

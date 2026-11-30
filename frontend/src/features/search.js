@@ -249,6 +249,7 @@ export function Explore({ search, session }) {
         'div',
         { className: 'community-heading-actions' },
         h('h1', null, posts ? 'Cộng đồng công thức' : 'Khám phá công thức'),
+        h(Link, { href: '/recommendations' }, 'Gợi ý theo nguyên liệu'),
         session?.status === 'authenticated' &&
           h(
             Link,

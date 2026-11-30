@@ -1,7 +1,10 @@
+import { difficulties, RecipeCard } from '../components/kitchen/RecipeCard.js';
+export { difficulties, RecipeCard };
+import { PublicCollections, CollectionPicker } from './collections.js';
 import { RecipePagination } from '../components/ui/RecipePagination.js';
 import { listLocation } from '../app/library-location.js';
 import { ReportAction } from './community/report.js';
-import { RatingLabel, Reviews } from './community/reviews.js';
+import { Reviews } from './community/reviews.js';
 import { CommentSection } from './community/comments.js';
 import {
   InteractionScope,
@@ -12,7 +15,7 @@ import { FollowProfile } from './community/network.js';
 import { scaleQuantity, validServings } from '../../../shared/servings.js';
 import { createElement as h, useState } from 'react';
 import { Link } from '../app/router.js';
-import { useRead, recipeHref, profileHref } from '../services/api.js';
+import { useRead, profileHref } from '../services/api.js';
 import {
   Icon,
   RecipeImage,
@@ -24,52 +27,6 @@ import {
 const scaledDisplay = new Intl.NumberFormat('vi-VN', {
   maximumSignificantDigits: 4,
 });
-export const difficulties = { easy: 'Dễ', medium: 'Vừa', hard: 'Khó' };
-export function RecipeCard({ recipe }) {
-  const href = recipeHref(recipe);
-  return h(
-    'article',
-    { className: 'recipe-card' },
-    h(RecipeImage, { url: recipe.coverImageUrl }),
-    h(
-      'div',
-      { className: 'recipe-card-body' },
-      h('h3', null, href ? h(Link, { href }, recipe.title) : recipe.title),
-      h(
-        'div',
-        { className: 'recipe-meta' },
-        h(RatingLabel, { summary: recipe.ratingSummary }),
-        Number.isFinite(recipe.totalMinutes) &&
-          h(
-            'span',
-            null,
-            h(Icon, { name: 'clock', size: 17 }),
-            `${recipe.totalMinutes} phút`,
-          ),
-        difficulties[recipe.difficulty] &&
-          h(
-            'span',
-            { className: 'difficulty' },
-            h(Icon, { name: 'leaf', size: 16 }),
-            difficulties[recipe.difficulty],
-          ),
-      ),
-      recipe.author?.displayName &&
-        h(
-          'p',
-          { className: 'recipe-author' },
-          h(Icon, { name: 'user', size: 18 }),
-          profileHref(recipe.author)
-            ? h(
-                Link,
-                { href: profileHref(recipe.author) },
-                recipe.author.displayName,
-              )
-            : recipe.author.displayName,
-        ),
-    ),
-  );
-}
 export function RecipeGrid({ result, onRetry, emptyTitle }) {
   if (result.status === 'loading') return h(Skeleton);
   if (result.status === 'error')
@@ -266,6 +223,12 @@ function DetailReader({ recipe, category, session, unavailable }) {
         expanded: commentsOpen,
         onComments: () => setCommentsOpen((v) => !v),
       }),
+      session?.status === 'authenticated' &&
+        h(CollectionPicker, {
+          key: recipe.recipeId + session.revision,
+          recipe,
+          session,
+        }),
       commentsOpen &&
         h(CommentSection, {
           recipe,
@@ -493,6 +456,7 @@ export function PublicProfile({ userId, search, session }) {
       userId,
       session,
     }),
+    h(PublicCollections, { key: userId, userId }),
     h(AuthorRecipes, { userId, search }),
   );
 }

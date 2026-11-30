@@ -1,4 +1,17 @@
 export const features = Object.freeze({
+  recommendations: {
+    backend: true,
+    integrated: true,
+    visible: true,
+    owner: 'Cooking',
+  },
+  cooking: { backend: true, integrated: true, visible: true, owner: 'Cooking' },
+  collections: {
+    backend: true,
+    integrated: true,
+    visible: true,
+    owner: 'Cooking',
+  },
   publicRecipes: {
     backend: true,
     integrated: true,
@@ -89,6 +102,52 @@ export const accountRoutes = [
   implemented: true,
   owner: 'FE-07',
 }));
+export const discoveryRoute = {
+  id: 'recommendations',
+  pattern: '/recommendations',
+  access: 'public',
+  feature: 'recommendations',
+  title: 'Gợi ý món ăn',
+  implemented: true,
+};
+export const cookingRoutes = [
+  { id: 'mealPlanner', pattern: '/my/meal-plans', title: 'Thực đơn tuần' },
+  {
+    id: 'shoppingLists',
+    pattern: '/my/shopping-lists',
+    title: 'Danh sách đi chợ',
+  },
+  {
+    id: 'shoppingDetail',
+    pattern: '/my/shopping-lists/:listId',
+    title: 'Đi chợ',
+  },
+].map((r) => ({
+  ...r,
+  access: 'authenticated',
+  feature: 'cooking',
+  implemented: true,
+}));
+export const collectionRoutes = [
+  {
+    id: 'myCollections',
+    pattern: '/my/collections',
+    access: 'authenticated',
+    title: 'Bộ sưu tập của tôi',
+  },
+  {
+    id: 'editCollection',
+    pattern: '/my/collections/:collectionId',
+    access: 'authenticated',
+    title: 'Quản lý bộ sưu tập',
+  },
+  {
+    id: 'publicCollection',
+    pattern: '/collections/:collectionId',
+    access: 'public',
+    title: 'Bộ sưu tập',
+  },
+].map((route) => ({ ...route, feature: 'collections', implemented: true }));
 export const networkRoutes = [
   { id: 'followingFeed', pattern: '/following', title: 'Đang theo dõi' },
   { id: 'notifications', pattern: '/notifications', title: 'Thông báo' },
@@ -184,6 +243,9 @@ export const routes = Object.freeze([
   ...accountRoutes,
   ...editorRoutes,
   ...networkRoutes,
+  discoveryRoute,
+  ...cookingRoutes,
+  ...collectionRoutes,
   {
     id: 'home',
     pattern: '/',

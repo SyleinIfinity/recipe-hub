@@ -69,6 +69,7 @@ afterEach(() => {
   window.history.replaceState({}, '', '/');
 });
 it.each([
+  '/my/meal-plans?week=2026-12-28',
   '/recipes?q=canh+rau',
   '/recipes?q=canh%20rau',
   '/recipes/canh-rau',
@@ -89,6 +90,8 @@ it.each([
   '/recipes?token=secret',
   '/recipes#token',
   '/recipes?q=x&q=y',
+  '/my/meal-plans?week=2026-12-29',
+  '/my/meal-plans?week=2026-12-28&week=2027-01-04',
   '/recipes/%ZZ',
   '/recipes?returnTo=/login',
 ])('rejects hostile return %s', (value) =>

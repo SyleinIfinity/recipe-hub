@@ -1,3 +1,4 @@
+import { CookingSummary, FoodPreferences } from '../cooking/account.js';
 import { useState } from 'react';
 import { MediaPicker } from '../media/MediaPicker.js';
 import { RecipeImage } from '../../components/ui/primitives.js';
@@ -292,6 +293,8 @@ export function AccountScreen({
   const [avatarUnresolved, setAvatarUnresolved] = useState(false);
   const [avatar, setAvatar] = useState(undefined);
   const [mediaPending, setMediaPending] = useState(0);
+  const [food, setFood] = useState(null),
+    [foodOpen, setFoodOpen] = useState(false);
   const overview = kind === 'account';
   const title = accountRoutes.find((r) => r.id === kind).title;
   const icons = {
@@ -401,6 +404,7 @@ export function AccountScreen({
               'Bản nháp của tôi',
               h(Icon, { name: 'forward', size: 18 }),
             ),
+            h(CookingSummary, { session }),
           )
         : h(
             'form',
@@ -438,6 +442,13 @@ export function AccountScreen({
                   } else {
                     endpoint = '/me/preferences';
                     body = {
+                      ...(food
+                        ? {
+                            dietaryTags: food.dietaryTags,
+                            favoriteCategoryIds: food.favoriteCategoryIds,
+                            excludedIngredientIds: food.excludedIngredientIds,
+                          }
+                        : {}),
                       timezone: values.timezone,
                       maxPrepMinutes:
                         values.maxPrepMinutes === ''
@@ -571,6 +582,26 @@ export function AccountScreen({
                         { key: 'cooking', className: 'form-section-heading' },
                         'Sở thích nấu ăn',
                       ),
+                      h(
+                        'button',
+                        {
+                          key: 'food-toggle',
+                          type: 'button',
+                          className: 'button button-secondary',
+                          'aria-expanded': foodOpen,
+                          onClick: () => setFoodOpen(!foodOpen),
+                        },
+                        'Khẩu vị và nguyên liệu',
+                      ),
+                      foodOpen &&
+                        h(FoodPreferences, {
+                          key: 'food',
+                          value: food ?? user.preferences,
+                          change: (v) => {
+                            setFood(v);
+                            form.markDirty();
+                          },
+                        }),
                       h(Field, {
                         key: 'minutes',
                         name: 'maxPrepMinutes',
@@ -612,7 +643,7 @@ export function AccountScreen({
                           name: 'recommendationOptIn',
                           defaultChecked: user.preferences.recommendationOptIn,
                         }),
-                        'Cho phép sử dụng sở thích cho gợi ý khi tính năng khả dụng',
+                        'Cho phép dùng danh mục quan tâm, lượt thích và phản hồi để xếp hạng món',
                       ),
                     ],
               h(

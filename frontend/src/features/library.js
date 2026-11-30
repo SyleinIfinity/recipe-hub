@@ -300,6 +300,9 @@ export function MyRecipes({ session, search }) {
           name,
         ),
       ),
+      h(Link, { href: '/my/collections' }, 'Bộ sưu tập'),
+      h(Link, { href: '/my/meal-plans' }, 'Thực đơn tuần'),
+      h(Link, { href: '/my/shopping-lists' }, 'Đi chợ'),
     ),
     valid &&
       meta.total > 0 &&

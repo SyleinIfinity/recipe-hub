@@ -1,3 +1,6 @@
+import { recommendationRoutes } from '../recommendations/recommendations.js';
+import { cookingRoutes } from '../cooking/cooking.routes.js';
+import { collectionRoutes } from '../collections/collection.routes.js';
 import { networkRoutes } from '../network/network.routes.js';
 import { activityQuery } from '../admin/dashboard.js';
 import { Router } from 'express';
@@ -33,6 +36,14 @@ export function socialRoutes(controller, requireAuth, security) {
     query = (schema) => validate(schema, 'query'),
     body = (schema) => validate(schema),
     key = validate(keyHeaders, 'headers');
+  cookingRoutes(router, controller.cooking, requireAuth, writeLimit);
+  recommendationRoutes(
+    router,
+    controller.recommendations,
+    requireAuth,
+    writeLimit,
+  );
+  collectionRoutes(router, controller.collections, requireAuth, writeLimit);
   networkRoutes(router, controller.network, requireAuth, writeLimit);
   router.get(
     '/recipes/:recipeId/reviews',
