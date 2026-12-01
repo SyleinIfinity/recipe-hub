@@ -30,6 +30,10 @@ function listDto(row, detail = false) {
       void mergeKey;
       return item;
     });
+  else {
+    dto.itemCount = row.itemCount;
+    dto.purchasedCount = row.purchasedCount;
+  }
   return dto;
 }
 export function cookingService({
@@ -229,10 +233,32 @@ export function cookingService({
       );
     },
     async lists(actor, query) {
+      const filter = { ownerId: actor.user._id };
+      if (query.status) filter.status = query.status;
       const [page] = await boundedAggregate(ShoppingList, [
-        { $match: { ownerId: actor.user._id } },
-        { $project: { items: 0, creationKey: 0, creationFingerprint: 0 } },
-        ...pageFacet({ ...query, sort: '-createdAt' }),
+        { $match: filter },
+        ...pageFacet({ ...query, sort: '-createdAt' }, {}, [
+          {
+            $project: {
+              name: 1,
+              sourceWeek: 1,
+              sourcePlanVersion: 1,
+              version: 1,
+              createdAt: 1,
+              status: 1,
+              itemCount: { $size: '$items' },
+              purchasedCount: {
+                $size: {
+                  $filter: {
+                    input: '$items',
+                    as: 'item',
+                    cond: '$$item.purchased',
+                  },
+                },
+              },
+            },
+          },
+        ]),
       ]);
       return {
         ...pageResult(page, query),

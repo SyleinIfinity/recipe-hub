@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { boundedAggregate } from '../../shared/aggregate.js';
 import { publicRecipePipeline } from '../recipes/recipe-visibility.js';
-import { publicRecipeCardDTO } from '../recipes/recipe.dto.js';
+import { imageUrl, publicRecipeCardDTO } from '../recipes/recipe.dto.js';
 import { publicCardProjection } from '../recipes/search.service.js';
 import { interactionSummaryStages } from '../social/interaction-summary.js';
 import {
@@ -79,18 +79,49 @@ export function collectionService({ Collection, Recipe, User }) {
           },
         },
         ...(publicOnly ? publicOwner : []),
-        {
-          $project: {
-            ownerId: 1,
-            name: 1,
-            description: 1,
-            visibility: 1,
-            createdAt: 1,
+        ...pageFacet({ ...query, sort: '-createdAt' }, {}, [
+          {
+            $lookup: {
+              from: Recipe.collection.name,
+              localField: 'recipeIds',
+              foreignField: '_id',
+              pipeline: [
+                ...publicRecipePipeline(User),
+                { $project: { coverImageAssetId: 1 } },
+              ],
+              as: 'visible',
+            },
           },
-        },
-        ...pageFacet({ ...query, sort: '-createdAt' }),
+          {
+            $project: {
+              ownerId: 1,
+              name: 1,
+              description: 1,
+              visibility: 1,
+              createdAt: 1,
+              recipeIds: 1,
+              visible: 1,
+            },
+          },
+        ]),
       ]);
-      return { ...pageResult(page, query), rows: page.rows.map(metadata) };
+      const rows = page.rows.map((row) => {
+        const covers = new Map(
+          row.visible
+            .filter((r) => r.coverImageAssetId)
+            .map((r) => [String(r._id), imageUrl(r._id, r.coverImageAssetId)]),
+        );
+        return {
+          ...metadata(row),
+          recipeCount: publicOnly ? row.visible.length : row.recipeIds.length,
+          coverImageUrl:
+            row.recipeIds
+              .map(String)
+              .map((id) => covers.get(id))
+              .find(Boolean) ?? null,
+        };
+      });
+      return { ...pageResult(page, query), rows };
     },
     async detail(id, ownerId) {
       const [row] = await boundedAggregate(Collection, [

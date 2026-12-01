@@ -62,7 +62,7 @@ REC-09 có các ID mở rộng từ RTM:
 | SRCH-01 | Tìm tên và mô tả món công khai, hỗ trợ nhập không dấu.               |
 | SRCH-02 | Kết hợp lọc danh mục, tag và độ khó.                                 |
 | SRCH-03 | Giới hạn theo thời gian nấu tổng.                                    |
-| SRCH-04 | Lọc nguyên liệu canonical theo any hoặc all.                         |
+| SRCH-04 | Mặc định khớp tất cả nguyên liệu canonical (all), cho phép chọn any. |
 | SRCH-05 | Phân trang, sắp xếp ổn định, giới hạn kích thước và total nhất quán. |
 | SRCH-06 | Gợi ý món mới hoặc nổi bật, ranking không lộ món ẩn.                 |
 
@@ -173,3 +173,5 @@ Các dòng gộp những ID dùng chung implementation và hành trình kiểm t
 | DOC-API-01, DOC-API-03, DOC-API-05 | OpenAPI 3.1, JSON và route inventory                                      | Local qua parser, parity và response validators. [Contract](../scripts/openapi-contract.js) · [Supertest](../backend/tests/integration/openapi.test.js)                                                                                                                      |
 | DOC-API-02, DOC-API-04, DOC-API-06 | Swagger dev-only, session, CSRF và DTO an toàn                            | Local trên Swagger bằng Firefox và test môi trường production. [Swagger](../e2e/openapi.spec.js) · [Integration](../backend/tests/integration/openapi.test.js)                                                                                                               |
 | DOC-API-07                         | CI chạy lệch spec/DTO/inventory và E2E                                    | Gate local đã chạy. Working tree chưa có revision CI. [Workflow](../.github/workflows/ci.yml)                                                                                                                                                                                |
+
+Đợt ổn định sau `60c9de3` bổ sung bằng chứng cho SRCH-04 (mặc định đủ nguyên liệu), AUTH/ADM (đích đến quản trị sau xác thực), COL, MEAL, SHOP và NOTI. Bảng issue liên kết từng thay đổi với regression tương ứng, bao gồm việc giữ khóa yêu cầu tạo qua lần rời rồi quay lại màn hình. [Checkpoint UI và tìm kiếm](ROADMAP.md#ổn-định-search-admin-và-không-gian-nấu-ăn-cá-nhân)

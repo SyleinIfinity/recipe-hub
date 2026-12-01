@@ -291,6 +291,37 @@ it('SRCH-13 zero totalMinutes included, null excluded', async () => {
   await recipes.Recipe.updateOne({ _id: broken._id }, { totalMinutes: null });
   expect(found(await search({ maxMinutes: '0' }))).toEqual([String(r._id)]);
 });
+it('removing a default ingredient constraint returns a superset before pagination', async () => {
+  const rows = [];
+  for (const selection of [[0, 1, 2], [1, 2], [2], [0], []]) {
+    const product = await published({
+      ingredients: selection.length
+        ? selection.map((index, i) => ({
+            ingredientId: String(ingredients[index]._id),
+            name: ['Bột mì', 'Bột nghệ', 'Bột khoai tây'][index],
+            quantity: 1,
+            order: i + 1,
+          }))
+        : [{ name: 'Muối', quantity: 1, order: 1 }],
+    });
+    rows.push(String(product._id));
+  }
+  for (const [selected, expected] of [
+    [[0, 1, 2], rows.slice(0, 1)],
+    [[1, 2], rows.slice(0, 2)],
+    [[2], rows.slice(0, 3)],
+    [[], rows],
+  ]) {
+    const filters = selected.length
+      ? { ingredientIds: selected.map((i) => ingredients[i]._id).join(',') }
+      : {};
+    const result = await search(filters);
+    expect(new Set(found(result))).toEqual(new Set(expected));
+    const paged = await search({ ...filters, limit: 1 });
+    expect(found(paged)).toHaveLength(1);
+    expect(paged.body.meta.total).toBe(expected.length);
+  }
+});
 it('SRCH-21..24/28..30 ingredient any/all/distinct/free-text/cross-recipe and combined filters', async () => {
   const both = await published();
   const only = await published({ ingredients: [content().ingredients[0]] });
@@ -298,9 +329,13 @@ it('SRCH-21..24/28..30 ingredient any/all/distinct/free-text/cross-recipe and co
     ingredients: [{ name: 'Ingredient snapshot', quantity: 1, order: 1 }],
   });
   const [x, y, z] = ingredients.map((v) => String(v._id));
-  expect(new Set(found(await search({ ingredientIds: `${x},${y}` })))).toEqual(
-    new Set([String(both._id), String(only._id)]),
-  );
+  expect(
+    new Set(
+      found(
+        await search({ ingredientIds: `${x},${y}`, ingredientMatch: 'any' }),
+      ),
+    ),
+  ).toEqual(new Set([String(both._id), String(only._id)]));
   expect(
     found(
       await search({

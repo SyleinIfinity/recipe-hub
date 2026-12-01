@@ -161,3 +161,14 @@ Khi đối chiếu phiên bản, mỗi trường thay đổi hiển thị bản 
 Trên trang món, điều khiển khẩu phần nằm cùng nguyên liệu. Chế độ đọc giữ thời gian nấu gốc và cho phép trở về khẩu phần ban đầu. Trong thư viện của tác giả, thao tác sao chép giải thích việc thêm lại ảnh trước khi mở bản nháp mới.
 
 Hồ sơ tác giả có thao tác theo dõi và hai danh sách mở theo nhu cầu. Feed theo dõi dùng cùng bài viết cộng đồng. Chuông trong header mở hộp thông báo riêng với bộ lọc chưa đọc, thao tác đánh dấu và đường dẫn đến nội dung còn khả dụng.
+
+## Không gian nấu ăn cá nhân
+
+Thanh tài khoản dùng nút mở danh sách liên kết. Người dùng có thể ghim danh sách bằng một lần nhấn, dùng Tab đến từng mục và Escape để quay về nút. Cổng quản trị ở `/admin/login` dùng biểu mẫu xác thực chung trong khung riêng, có tiêu đề **Cổng quản trị** và lối về Recipe Hub.
+
+Thư viện và kế hoạch nấu ăn dùng chung điều hướng. Trên desktop, cột trái giữ bốn mục của thư viện công thức, bộ sưu tập, thực đơn tuần và danh sách đi chợ. Từ 900 px trở xuống, nút **Không gian nấu ăn** mở các liên kết ngay trên nội dung.
+
+- **Bộ sưu tập.** Thẻ hiển thị quyền xem, số công thức và ảnh bìa dẫn xuất. Khi chưa có bộ sưu tập, người dùng có thể tạo ngay hoặc khám phá món. Phần chỉnh thông tin nằm riêng với điều khiển sắp xếp món.
+- **Thực đơn tuần.** Lịch desktop có bảy cột ngày và bốn hàng bữa. Ở màn hình hẹp, chọn ngày để xem các bữa trong ngày đó. Thêm hoặc sửa từng lượt món trong dialog, sau đó lưu toàn tuần. Khi xung đột, lịch vẫn hiển thị bản đang soạn bên cạnh lựa chọn kiểm tra bản máy chủ.
+- **Đi chợ.** Thư viện tách danh sách đang dùng và đã lưu trữ. Trong danh sách, checkbox, số lượng và nhóm hàng phục vụ thao tác một tay. Tiến độ dùng số mục đã mua trên tổng số mục. Biểu mẫu thêm hàng và bản xem trước đồng bộ chỉ mở khi cần.
+- **Thông báo.** Đặt liên kết cài đặt cạnh tiêu đề và bộ lọc chưa đọc cạnh bộ lọc tất cả. Mỗi dòng có loại sự kiện, thời gian và nhãn chữ cho trạng thái đọc. Chỉ hiện liên kết đích khi API xác nhận người nhận còn quyền.

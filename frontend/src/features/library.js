@@ -1,10 +1,6 @@
 import { createElement as h, useEffect, useState } from 'react';
 import { Link, navigate } from '../app/router.js';
-import {
-  libraryHref,
-  libraryTabs,
-  listLocation,
-} from '../app/library-location.js';
+import { libraryHref, listLocation } from '../app/library-location.js';
 import { recipeHref, useRead } from '../services/api.js';
 import { ErrorState, Icon, RecipeImage } from '../components/ui/primitives.js';
 import { RecipePagination } from '../components/ui/RecipePagination.js';
@@ -285,24 +281,6 @@ export function MyRecipes({ session, search }) {
       { className: 'drafts-heading' },
       h('h1', null, 'Công thức của tôi'),
       !(owned && valid && !meta.total) && create,
-    ),
-    h(
-      'nav',
-      { className: 'library-tabs', 'aria-label': 'Thư viện công thức' },
-      Object.entries(libraryTabs).map(([key, name]) =>
-        h(
-          Link,
-          {
-            key,
-            href: libraryHref(key),
-            'aria-current': key === tab ? 'page' : undefined,
-          },
-          name,
-        ),
-      ),
-      h(Link, { href: '/my/collections' }, 'Bộ sưu tập'),
-      h(Link, { href: '/my/meal-plans' }, 'Thực đơn tuần'),
-      h(Link, { href: '/my/shopping-lists' }, 'Đi chợ'),
     ),
     valid &&
       meta.total > 0 &&

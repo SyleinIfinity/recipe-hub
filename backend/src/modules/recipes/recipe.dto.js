@@ -1,5 +1,5 @@
 import { publicAuthorDto } from '../users/user.dto.js';
-const imageUrl = (recipeId, assetId) =>
+export const imageUrl = (recipeId, assetId) =>
   assetId
     ? `/api/v1/recipes/${String(recipeId)}/images/${String(assetId)}`
     : null;

@@ -1,5 +1,6 @@
 import { CookingSummary, FoodPreferences } from '../cooking/account.js';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useLeaveWarning } from '../../app/leave-warning.js';
 import { MediaPicker } from '../media/MediaPicker.js';
 import { RecipeImage } from '../../components/ui/primitives.js';
 import { createElement as h } from 'react';
@@ -56,7 +57,14 @@ const labels = {
   newPassword: 'Mật khẩu mới',
   confirmPassword: 'Xác nhận mật khẩu',
 };
-export function AuthScreen({ kind, session, tokenLink, search, announce }) {
+export function AuthScreen({
+  kind,
+  session,
+  tokenLink,
+  search,
+  announce,
+  admin = false,
+}) {
   const config = configs[kind],
     form = useSubmission();
   const tokenFlow = ['reset', 'verify'].includes(kind);
@@ -88,10 +96,18 @@ export function AuthScreen({ kind, session, tokenLink, search, announce }) {
   return h(
     'section',
     { className: 'auth-panel' },
-    h('h1', null, accountRoutes.find((r) => r.id === kind).title),
+    h(
+      'h1',
+      null,
+      admin ? 'Cổng quản trị' : accountRoutes.find((r) => r.id === kind).title,
+    ),
     !saved &&
       readyToken &&
-      h('p', { className: 'form-intro' }, authIntros[kind]),
+      h(
+        'p',
+        { className: 'form-intro' },
+        admin ? 'Đăng nhập để truy cập hệ thống quản trị.' : authIntros[kind],
+      ),
     tokenFlow && !readyToken && !saved
       ? h(
           'div',
@@ -148,7 +164,7 @@ export function AuthScreen({ kind, session, tokenLink, search, announce }) {
                             code: 'IDENTITY_UNCONFIRMED',
                           });
                         }
-                        if (form.active.current && kind === 'login')
+                        if (!admin && form.active.current && kind === 'login')
                           navigate(destination, { replace: true });
                         if (form.active.current && kind === 'reset') {
                           announce(
@@ -181,7 +197,7 @@ export function AuthScreen({ kind, session, tokenLink, search, announce }) {
                     name,
                     label: labels[name],
                     labelEnd:
-                      kind === 'login' && name === 'password'
+                      !admin && kind === 'login' && name === 'password'
                         ? h(
                             Link,
                             {
@@ -251,34 +267,35 @@ export function AuthScreen({ kind, session, tokenLink, search, announce }) {
         { className: 'button', href: authHref('/auth/forgot-password') },
         'Yêu cầu liên kết đặt lại mật khẩu',
       ),
-    h(
-      'p',
-      { className: 'auth-switch' },
-      kind === 'login'
-        ? 'Chưa có tài khoản? '
-        : kind === 'register' && !saved
-          ? 'Đã có tài khoản? '
-          : '',
+    !admin &&
       h(
-        Link,
-        {
-          className: 'text-link',
-          href:
-            kind === 'login'
-              ? authHref('/auth/register')
-              : session.status === 'authenticated'
-                ? '/account'
-                : authHref('/auth/login'),
-        },
+        'p',
+        { className: 'auth-switch' },
         kind === 'login'
-          ? 'Đăng ký'
-          : kind === 'register'
-            ? 'Đăng nhập'
-            : session.status === 'authenticated'
-              ? 'Về tài khoản'
-              : 'Về đăng nhập',
+          ? 'Chưa có tài khoản? '
+          : kind === 'register' && !saved
+            ? 'Đã có tài khoản? '
+            : '',
+        h(
+          Link,
+          {
+            className: 'text-link',
+            href:
+              kind === 'login'
+                ? authHref('/auth/register')
+                : session.status === 'authenticated'
+                  ? '/account'
+                  : authHref('/auth/login'),
+          },
+          kind === 'login'
+            ? 'Đăng ký'
+            : kind === 'register'
+              ? 'Đăng nhập'
+              : session.status === 'authenticated'
+                ? 'Về tài khoản'
+                : 'Về đăng nhập',
+        ),
       ),
-    ),
   );
 }
 export function AccountScreen({
@@ -296,6 +313,13 @@ export function AccountScreen({
   const [food, setFood] = useState(null),
     [foodOpen, setFoodOpen] = useState(false);
   const overview = kind === 'account';
+  const dirtyDraft = useRef(false);
+  dirtyDraft.current =
+    !overview &&
+    (['dirty', 'pending', 'error'].includes(form.status) ||
+      avatarUnresolved ||
+      mediaPending > 0);
+  useLeaveWarning(dirtyDraft);
   const title = accountRoutes.find((r) => r.id === kind).title;
   const icons = {
     account: 'user',
@@ -470,6 +494,7 @@ export function AccountScreen({
                       signal,
                     });
                     confirmResponse(result, kind === 'password' ? 204 : 200);
+                    dirtyDraft.current = false;
                     announce(
                       kind === 'password'
                         ? 'Mật khẩu đã được thay đổi. Vui lòng đăng nhập lại.'

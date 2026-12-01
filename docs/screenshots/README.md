@@ -47,12 +47,29 @@ Các ảnh sau thuộc lượt Firefox redesign tại `ded7848`, dùng dữ li�
 
 ## Bộ sưu tập
 
-[Quản lý thứ tự và quyền xem ở 1440×900](current/collections-1440.png). Firefox trên working tree sau `b37513f`, MongoDB test 8.0.34, tài khoản synthetic, hai món văn bản và media provider giả. [Journey Collections](../../e2e/community.spec.js) cũng kiểm overflow ở 1920, 1280, 768 và 390px, đọc trang chia sẻ bằng phiên khách, xử lý conflict, ẩn món nguồn và xóa bộ sưu tập.
+Lượt Firefox ngày 01/12/2026 trên working tree `khanh` sau `60c9de3` dùng tài khoản synthetic, Express và MongoDB test riêng. Trong bộ sưu tập **Bữa cơm nhà**, món đứng đầu có một tệp PNG màu đơn sắc của fixture. Ảnh được upload và attach bằng media service, rồi tải được qua gateway có kiểm quyền. Transport Cloudinary được kiểm soát trong test. [Hành trình Collections](../../e2e/community.spec.js)
 
-## Thực đơn, đi chợ và gợi ý
+- [Thư viện trống, 1440×900](current/collections-empty-1440.png)
+- [Thư viện có bộ sưu tập công khai hai món, 1440×900](current/collections-populated-1440.png)
+- [Quản lý thông tin và thứ tự món, 1440×900](current/collections-1440.png)
 
-Firefox, working tree sau `b37513f`, ngày 30/11/2026. Hành trình tạo tài khoản synthetic và món bằng API thật trên MongoDB test. Media dùng transport kiểm soát. Cả ba màn hình được mở ở 1920×1080, 1440×900, 1280×800, 768×1024 và 390×844, có assertion chống tràn chiều ngang. [Hành trình và fixture](../../e2e/community.spec.js)
+## Thực đơn và đi chợ
 
-- [Thực đơn tuần, 1440×900](current/meal-planner-1440.png) sau khi lưu và mở lại một bữa bốn khẩu phần.
-- [Danh sách đi chợ, 390×844](current/shopping-list-390.png) sau khi tăng khẩu phần và áp dụng bản xem trước. Mục trà thủ công vẫn được đánh dấu đã mua.
-- [Gợi ý món, 1440×900](current/recommendations-1440.png) với nguyên liệu gừng, giới hạn thời gian và consent đang bật.
+Cùng revision, browser và database test với bộ sưu tập. Tuần thử nghiệm bắt đầu ngày 28/12/2026 và kết thúc ngày 03/01/2027. Các hành trình kiểm cả năm viewport từ 390×844 tới 1920×1080 cùng quyền truy cập, lưu qua hai tab và thử lại sau khi mất phản hồi. [Hành trình nấu ăn](../../e2e/community.spec.js)
+
+- [Lịch tuần, 1440×900](current/meal-planner-1440.png) · [Lịch từng ngày, 390×844](current/meal-planner-390.png) sau khi lưu và mở lại bữa bốn khẩu phần.
+- [Thư viện đi chợ trống, 1440×900](current/shopping-list-empty-1440.png) với lối đến thực đơn.
+- [Đi chợ, 390×844](current/shopping-list-390.png) sau khi tăng khẩu phần và xác nhận đồng bộ. Mục trà thủ công vẫn được đánh dấu đã mua.
+
+## Tìm món, đăng nhập và thông báo
+
+Ảnh viewport 1440×900 từ Firefox và cùng working tree ngày 01/12/2026. Bộ lọc và thông báo sử dụng dữ liệu synthetic của từng harness. Ảnh đăng nhập được chụp trước khi nhập email hoặc mật khẩu. [Tìm món](../../e2e/public-kitchen.spec.js) · [Tài khoản](../../e2e/account.spec.js) · [Thông báo](../../e2e/community.spec.js)
+
+- [Bộ lọc có tất cả nguyên liệu](current/ingredient-filter-all-1440.png)
+- [Cổng đăng nhập quản trị](current/admin-login-1440.png)
+- [Menu tài khoản](current/account-dropdown-1440.png)
+- [Thông báo mới từ tác giả đang theo dõi](current/notifications-1440.png)
+
+## Gợi ý món
+
+[Gợi ý món, 1440×900](current/recommendations-1440.png) thuộc lượt Firefox ngày 30/11/2026, working tree sau `b37513f`, với nguyên liệu gừng và giới hạn thời gian, consent đang bật.

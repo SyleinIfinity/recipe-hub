@@ -33,10 +33,13 @@ export function navigationScroll(path) {
   return navigationAction === 'pop' ? scrollPositions.get(path) || 0 : 0;
 }
 const changed = () => window.dispatchEvent(new Event('popstate'));
-export function navigate(href, { replace = false } = {}) {
+export function confirmNavigation() {
+  return !leaveGuard || leaveGuard();
+}
+export function navigate(href, { replace = false, confirmed = false } = {}) {
   const url = new URL(href, window.location.href);
   if (url.origin !== window.location.origin) return;
-  if (leaveGuard && !leaveGuard()) return;
+  if (!confirmed && !confirmNavigation()) return;
   rememberScroll();
   acceptedLocation = url.href;
   navigationAction = 'push';
@@ -186,6 +189,27 @@ export function safeReturnPath(value, fallback = '/') {
       ? url.pathname + url.search
       : fallback;
   }
+  if (
+    url.pathname === '/admin/audit-logs' &&
+    url.searchParams.size === 1 &&
+    /^[a-f0-9]{24}$/i.test(url.searchParams.get('targetId') || '')
+  )
+    return url.pathname + url.search;
+  if (url.pathname === '/my/shopping-lists') {
+    for (const [key, value] of url.searchParams) {
+      if (
+        url.searchParams.getAll(key).length !== 1 ||
+        !(
+          (key === 'status' && ['active', 'archived'].includes(value)) ||
+          (key === 'page' &&
+            /^[1-9]\d{0,3}$/.test(value) &&
+            Number(value) <= 1000)
+        )
+      )
+        return fallback;
+    }
+    return url.pathname + url.search;
+  }
   // Only public, implemented destinations; no credentials or token-bearing queries.
   const allowed = new Set([
     'q',
@@ -208,4 +232,11 @@ export function safeReturnPath(value, fallback = '/') {
     )
       return fallback;
   return url.pathname + url.search;
+}
+
+export function safeAdminReturnPath(value) {
+  const path = safeReturnPath(value, '/admin');
+  return adminRoutes.some((route) => route.pattern === path.split('?')[0])
+    ? path
+    : '/admin';
 }

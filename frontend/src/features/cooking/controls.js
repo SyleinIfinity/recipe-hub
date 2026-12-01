@@ -1,4 +1,10 @@
-import { createElement as h, useEffect, useRef, useState } from 'react';
+import {
+  createElement as h,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { requestApi } from '../../services/api.js';
 import { confirmResponse } from '../account/forms.js';
 import { ErrorState } from '../../components/ui/primitives.js';
@@ -35,30 +41,64 @@ const messages = {
   RESOURCE_NOT_FOUND: 'Dữ liệu không còn khả dụng.',
   VALIDATION_ERROR: 'Kiểm tra lại các trường và giới hạn đã nhập.',
 };
-export function useOperation(refresh) {
-  const [busy, setBusy] = useState(false),
-    [notice, setNotice] = useState(''),
-    [stale, setStale] = useState(false);
-  const lock = useRef(false),
-    alive = useRef(false),
-    repeat = useRef(null);
+// Only unsettled keyed requests survive navigation. A new confirmed session body
+// has a separate ledger, including when the same person signs in again.
+const sessionOperations = new WeakMap();
+function operation(session, scope) {
+  let ledger;
+  if (session && scope) {
+    ledger = sessionOperations.get(session);
+    if (!ledger) sessionOperations.set(session, (ledger = new Map()));
+    if (ledger.has(scope)) return ledger.get(scope);
+  }
+  const listeners = new Set();
+  let state = { busy: false, stale: false, notice: '', intent: null };
+  const update = (patch) => {
+    state = { ...state, ...patch };
+    listeners.forEach((listener) => listener());
+  };
+  const store = {
+    update,
+    get: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    remember(intent) {
+      if (ledger && intent.key) {
+        if (!ledger.has(scope) && ledger.size >= 32) {
+          update({
+            notice: 'Hãy kiểm tra các yêu cầu đang chờ trước khi tạo thêm.',
+          });
+          return false;
+        }
+        ledger.set(scope, store);
+      }
+      update({ busy: true, intent, notice: '', stale: false });
+      return true;
+    },
+    finish(patch) {
+      if (ledger?.get(scope) === store) ledger.delete(scope);
+      update({ busy: false, intent: null, ...patch });
+    },
+  };
+  return store;
+}
+export function useOperation(refresh, { session, scope, onRecovered } = {}) {
+  const store = useMemo(() => operation(session, scope), [session, scope]);
+  const state = useSyncExternalStore(store.subscribe, store.get);
+  const owner = useMemo(() => ({ mounted: false }), [store]);
   useEffect(() => {
-    alive.current = true;
+    owner.mounted = true;
     return () => {
-      alive.current = false;
+      owner.mounted = false;
     };
-  }, []);
-  async function run(
-    path,
-    method,
-    body,
-    onSuccess,
-    { status = 200, key } = {},
-  ) {
-    if (lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    setNotice('');
+  }, [owner]);
+  const uncertainNotice =
+    'Chưa nhận được kết quả. Kiểm tra lại bằng cùng yêu cầu.';
+  async function send(intent, onSuccess) {
+    if (store.get().busy || !store.remember(intent)) return;
+    const { path, method, body, status, key } = intent;
     try {
       const result = await requestApi(path, {
         method,
@@ -67,43 +107,69 @@ export function useOperation(refresh) {
         contextSensitive: true,
       });
       confirmResponse(result, status);
-      if (!alive.current) return;
-      repeat.current = null;
-      onSuccess(result?.data);
+      if (!owner.mounted && key && session) {
+        // Another mount can recover the receipt with the original key.
+        store.update({
+          busy: false,
+          notice: 'Kiểm tra yêu cầu trước để mở kết quả.',
+        });
+        return;
+      }
+      store.finish({ notice: '', stale: false });
+      if (owner.mounted) onSuccess?.(result?.data, intent);
     } catch (error) {
-      if (!alive.current) return;
-      repeat.current = null;
       if (error.mutationOutcomeUncertain && key) {
-        repeat.current = () =>
-          run(path, method, body, onSuccess, { status, key });
-        setNotice('Chưa nhận được kết quả. Kiểm tra lại bằng cùng yêu cầu.');
+        store.update({ busy: false, notice: uncertainNotice });
       } else if (error.status === 409 || error.mutationOutcomeUncertain) {
-        setStale(true);
-        setNotice(
-          'Cần đọc lại bản trên máy chủ trước khi tiếp tục. Nội dung đang nhập vẫn hiển thị.',
-        );
-      } else
-        setNotice(
-          messages[error.code] ??
+        store.finish({
+          stale: true,
+          notice:
+            error.status === 409
+              ? 'Xung đột phiên bản. Đọc lại bản trên máy chủ để rà soát thay đổi.'
+              : 'Chưa xác định kết quả. Đọc lại bản trên máy chủ để kiểm tra.',
+        });
+      } else {
+        store.finish({
+          notice:
+            messages[error.code] ??
             (error.status === 401
               ? 'Phiên đăng nhập đã hết hạn.'
-              : 'Chưa thực hiện được thao tác. Vui lòng kiểm tra lại.'),
-        );
-    } finally {
-      lock.current = false;
-      if (alive.current) setBusy(false);
+              : error.status === 403
+                ? 'Bạn không có quyền thực hiện thao tác này.'
+                : 'Chưa thực hiện được thao tác. Vui lòng kiểm tra lại.'),
+        });
+      }
     }
   }
+  const [retry, setRetry] = useState(null);
+  function run(path, method, body, onSuccess, { status = 200, key } = {}) {
+    if (store.get().intent || store.get().stale) return;
+    const intent = { path, method, body, status, key };
+    setRetry(() => onSuccess);
+    return send(intent, onSuccess);
+  }
+  const uncertain = Boolean(state.intent) && !state.busy;
   return {
     run,
-    locked: busy || stale || Boolean(repeat.current),
+    busy: state.busy,
+    stale: state.stale,
+    uncertain,
+    intent: state.intent,
+    locked: state.busy || state.stale || uncertain,
     feedback: h(
       'div',
-      { 'aria-live': 'polite' },
-      busy && h('p', null, 'Đang xử lý…'),
-      notice && h('p', null, notice),
-      stale && button('Tải lại bản trên máy chủ', refresh),
-      repeat.current && button('Kiểm tra yêu cầu', repeat.current, busy),
+      { 'aria-live': 'polite', className: 'operation-feedback' },
+      state.busy && h('p', null, 'Đang xử lý…'),
+      state.notice && h('p', null, state.notice),
+      state.stale &&
+        button('Tải lại bản trên máy chủ', () => {
+          store.update({ stale: false, notice: '' });
+          refresh();
+        }),
+      uncertain &&
+        button('Kiểm tra yêu cầu', () =>
+          send(state.intent, onRecovered ?? retry),
+        ),
     ),
   };
 }

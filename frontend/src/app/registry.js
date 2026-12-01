@@ -77,6 +77,7 @@ export const features = Object.freeze({
   p2: { backend: false, integrated: false, visible: false, owner: 'FE-11+' },
 });
 export const accountRoutes = [
+  ['adminLogin', '/admin/login', 'Cổng quản trị', 'public'],
   ['login', '/auth/login', 'Đăng nhập', 'guest'],
   ['register', '/auth/register', 'Đăng ký', 'guest'],
   ['forgot', '/auth/forgot-password', 'Quên mật khẩu', 'guest'],

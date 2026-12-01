@@ -86,7 +86,13 @@ export function cookingRoutes(router, service, auth, limit) {
   router.get(
     lists,
     ...privateRead,
-    validate(z.strictObject(paginationFields), 'query'),
+    validate(
+      z.strictObject({
+        ...paginationFields,
+        status: z.enum(['active', 'archived']).optional(),
+      }),
+      'query',
+    ),
     async (req, res) => {
       const { rows, meta } = await service.lists(
         req.actor,

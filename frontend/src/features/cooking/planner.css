@@ -1,0 +1,297 @@
+.planner-page {
+  min-width: 0;
+}
+.week-tools,
+.week-range,
+.week-jump,
+.week-summary,
+.week-save,
+.pick-pages {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--rh-spacing-2);
+}
+.week-tools,
+.week-summary {
+  justify-content: space-between;
+  margin-block: var(--rh-spacing-4);
+}
+.week-range {
+  gap: var(--rh-spacing-3);
+}
+.week-range h2 {
+  margin: 0;
+  font-size: clamp(var(--rh-font-size-body), 2vw, var(--rh-font-size-h2));
+  font-variant-numeric: tabular-nums;
+}
+.week-range button,
+.agenda-selector button {
+  display: grid;
+  place-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--rh-color-text-primary);
+  background: var(--rh-color-surface-primary);
+  border: 1px solid var(--rh-color-border-subtle);
+  border-radius: var(--rh-radius-control);
+}
+.week-range button:hover,
+.calendar-add:hover,
+.pick-rows button:hover {
+  background: var(--rh-color-sage-tint);
+}
+.week-summary {
+  color: var(--rh-color-text-secondary);
+  font-size: var(--rh-font-size-small);
+  margin-bottom: var(--rh-spacing-2);
+}
+.week-summary strong {
+  color: var(--rh-color-sage);
+}
+.week-board {
+  margin: 0;
+}
+.calendar-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--rh-color-border-subtle);
+  border-radius: var(--rh-radius-card);
+  background: var(--rh-color-surface-primary);
+}
+.week-calendar table {
+  width: 100%;
+  min-width: 46rem;
+  table-layout: fixed;
+  border-spacing: 0;
+}
+.week-calendar th,
+.week-calendar td {
+  padding: var(--rh-spacing-2);
+  vertical-align: top;
+  border-bottom: 1px solid var(--rh-color-border-subtle);
+  border-inline-end: 1px solid var(--rh-color-border-subtle);
+}
+.week-calendar tr > :last-child {
+  border-inline-end: 0;
+}
+.week-calendar tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.week-calendar th {
+  text-align: start;
+  font-size: var(--rh-font-size-small);
+  font-weight: 600;
+  color: var(--rh-color-text-secondary);
+}
+.week-calendar thead th {
+  background: var(--rh-color-surface-secondary);
+  vertical-align: middle;
+}
+.week-calendar thead th > * {
+  display: block;
+}
+.week-calendar thead time {
+  font-size: var(--rh-font-size-small);
+  font-weight: 400;
+}
+.week-calendar .calendar-today {
+  background: var(--rh-color-sage-tint);
+}
+.week-calendar tbody th {
+  width: 5rem;
+  padding-block: var(--rh-spacing-4);
+  vertical-align: middle;
+}
+.week-calendar td {
+  height: 4.3rem;
+  vertical-align: middle;
+}
+.calendar-add,
+.calendar-meal {
+  width: 100%;
+  min-height: 44px;
+  border-radius: var(--rh-radius-control);
+  font: inherit;
+}
+.calendar-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--rh-spacing-2);
+  color: var(--rh-color-sage);
+  background: transparent;
+  border: 1px dashed var(--rh-color-border-subtle);
+}
+.calendar-add span,
+.agenda-selector {
+  display: none;
+}
+.calendar-meal {
+  text-align: start;
+  padding: var(--rh-spacing-2);
+  background: var(--rh-color-sage-tint);
+  border: 1px solid var(--rh-color-border-subtle);
+  color: var(--rh-color-text-primary);
+  margin-bottom: var(--rh-spacing-1);
+}
+.calendar-meal strong,
+.calendar-meal small {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: var(--rh-font-size-small);
+}
+.calendar-meal small {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 2px;
+  color: var(--rh-color-text-secondary);
+  font-size: var(--rh-font-size-small);
+}
+.week-save {
+  padding-block: var(--rh-spacing-3);
+}
+.week-save > span {
+  margin-right: auto;
+}
+.week-time,
+.week-shopping p,
+.week-review p,
+.picker-context {
+  color: var(--rh-color-text-secondary);
+  margin-block: var(--rh-spacing-2);
+}
+.week-shopping {
+  border-top: 1px solid var(--rh-color-border-subtle);
+  padding-block: var(--rh-spacing-6);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--rh-spacing-3);
+}
+.week-shopping h3 {
+  margin: 0;
+}
+.week-shopping > div {
+  flex: 1 1 16rem;
+}
+.week-review {
+  padding: var(--rh-spacing-4);
+  background: var(--rh-color-surface-primary);
+  border: 1px solid var(--rh-color-border-subtle);
+}
+.pick-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pick-rows li {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--rh-color-border-subtle);
+}
+.pick-rows button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: start;
+  flex: 1;
+  color: var(--rh-color-text-primary);
+  background: transparent;
+  border: 0;
+  min-height: 44px;
+  padding: var(--rh-spacing-2);
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.pick-rows small {
+  display: block;
+  color: var(--rh-color-text-secondary);
+}
+.pick-photo {
+  width: 3rem;
+  flex-shrink: 0;
+}
+.pick-photo img {
+  width: 100%;
+  height: 3rem;
+  object-fit: cover;
+  border-radius: var(--rh-radius-control);
+}
+.pick-photo:has(.recipe-image-state) {
+  width: auto;
+  max-width: 8rem;
+}
+.pick-search,
+.pick-confirm,
+.meal-edit {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: var(--rh-spacing-3);
+}
+.pick-search label {
+  flex: 1;
+  min-width: min(8rem, 100%);
+}
+.pick-confirm h3 {
+  width: 100%;
+  margin-block: 0;
+}
+.meal-picker {
+  display: grid;
+  gap: var(--rh-spacing-3);
+  margin-bottom: var(--rh-spacing-4);
+}
+.meal-picker input,
+.pick-confirm input,
+.meal-edit input {
+  max-width: 100%;
+  min-width: 0;
+}
+@media (max-width: 900px) {
+  .agenda-selector {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+    margin-bottom: var(--rh-spacing-2);
+  }
+  .agenda-selector button {
+    min-width: 0;
+    font: inherit;
+    font-size: var(--rh-font-size-small);
+    padding: var(--rh-spacing-1);
+  }
+  .agenda-selector button[aria-pressed='true'] {
+    background: var(--rh-color-sage-tint);
+    color: var(--rh-color-sage);
+    border: 2px solid currentColor;
+    font-weight: 700;
+  }
+  .week-calendar table {
+    min-width: 0;
+  }
+  .week-calendar table .other-day {
+    display: none;
+  }
+  .week-calendar tr > :first-child {
+    width: 25%;
+  }
+  .week-calendar .agenda-day {
+    border-inline-end: 0;
+  }
+  .week-calendar thead th > span,
+  .week-calendar thead th > time {
+    display: inline;
+    margin-inline-end: var(--rh-spacing-2);
+  }
+  .calendar-add span {
+    display: inline;
+  }
+  .calendar-meal strong {
+    font-size: 1rem;
+  }
+  .week-shopping label {
+    min-width: 0;
+  }
+}

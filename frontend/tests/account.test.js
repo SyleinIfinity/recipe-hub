@@ -13,7 +13,11 @@ import {
   authError,
   confirmResponse,
 } from '../src/features/account/forms.js';
-import { safeReturnPath, matchRoute } from '../src/app/router.js';
+import {
+  safeAdminReturnPath,
+  safeReturnPath,
+  matchRoute,
+} from '../src/app/router.js';
 import { invalidateSecurity } from '../src/services/api.js';
 const user = {
   id: 'a'.repeat(24),
@@ -294,4 +298,35 @@ it('ACC-U15 never treats an unexpected 202 as a saved profile or completed logou
     confirmResponse({ http: { status: 202, accepted: true } }, 202),
   ).not.toThrow();
   expect(() => confirmResponse(null, 204)).not.toThrow();
+});
+
+it('keeps unsaved profile input and the session when logout is cancelled', async () => {
+  const fetch = transport({ loggedIn: true });
+  window.history.replaceState({}, '', '/account/profile');
+  render(h(App));
+  const input = await screen.findByLabelText(/Tên hiển thị/);
+  fireEvent.change(input, { target: { value: 'Bếp đang soạn' } });
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  fireEvent.click(screen.getByRole('button', { name: user.displayName }));
+  const nav = screen.getByRole('navigation', { name: 'Điều hướng tài khoản' });
+  fireEvent.click(nav.querySelector('button'));
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(fetch.mock.calls.some(([url]) => url.endsWith('/auth/logout'))).toBe(
+    false,
+  );
+  expect(input.value).toBe('Bếp đang soạn');
+});
+it.each([
+  '/admin/login',
+  '/auth/login',
+  '/account',
+  '//evil.test',
+  '/admin/%2f%2fevil.test',
+  '/admin/users?returnTo=%2Fauth%2Flogin',
+])('admin login falls back to dashboard for %s', (value) =>
+  expect(safeAdminReturnPath(value)).toBe('/admin'),
+);
+it('admin login keeps a validated audit deep link', () => {
+  const path = '/admin/audit-logs?targetId=' + 'a'.repeat(24);
+  expect(safeAdminReturnPath(path)).toBe(path);
 });

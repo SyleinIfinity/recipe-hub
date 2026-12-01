@@ -117,7 +117,6 @@ export function Explore({ search, session }) {
     'Nguyên liệu đã chọn ' + (index + 1);
   const selected = idsOf(draft.ingredientIds);
   function selectIngredient(id, checked, name) {
-    const ids = checked ? [...selected, id] : selected.filter((v) => v !== id);
     if (checked && name) {
       const map = new Map([...names, [id, name]].slice(-100));
       setNames(map);
@@ -130,11 +129,16 @@ export function Explore({ search, session }) {
         /* Optional cache. */
       }
     }
-    setDraft((old) => ({
-      ...old,
-      ingredientIds: ids.join(','),
-      ingredientMatch: ids.length ? old.ingredientMatch || 'any' : '',
-    }));
+    setDraft((old) => {
+      const ids = new Set(idsOf(old.ingredientIds));
+      if (checked) ids.add(id);
+      else ids.delete(id);
+      return {
+        ...old,
+        ingredientIds: [...ids].join(','),
+        ingredientMatch: ids.size ? old.ingredientMatch || 'all' : '',
+      };
+    });
   }
   function update(patch, reset = false) {
     const next = reset ? new URLSearchParams() : new URLSearchParams(params);
@@ -152,7 +156,7 @@ export function Explore({ search, session }) {
       q: q.trim(),
       tag: draft.tag.trim(),
       ingredientMatch: draft.ingredientIds
-        ? draft.ingredientMatch || 'any'
+        ? draft.ingredientMatch || 'all'
         : '',
     });
   }
@@ -169,7 +173,7 @@ export function Explore({ search, session }) {
       return {
         ...current,
         ingredientIds: ids.join(','),
-        ingredientMatch: ids.length ? current.ingredientMatch || 'any' : '',
+        ingredientMatch: ids.length ? current.ingredientMatch || 'all' : '',
       };
     });
     update(patch);
@@ -210,7 +214,7 @@ export function Explore({ search, session }) {
     const rest = activeIds.filter((v) => v !== id);
     chip(id, labelFor(id, i), {
       ingredientIds: rest.join(','),
-      ingredientMatch: rest.length ? applied.ingredientMatch || 'any' : '',
+      ingredientMatch: rest.length ? applied.ingredientMatch || 'all' : '',
     });
   });
   const [expanded, setExpanded] = useState(
@@ -394,10 +398,10 @@ export function Explore({ search, session }) {
                   h(Field, {
                     label: 'Cách khớp',
                     name: 'ingredientMatch',
-                    value: draft.ingredientMatch || 'any',
+                    value: draft.ingredientMatch || 'all',
                     options: [
-                      ['any', 'Có ít nhất một'],
-                      ['all', 'Có tất cả'],
+                      ['all', 'Có tất cả nguyên liệu'],
+                      ['any', 'Có ít nhất một nguyên liệu'],
                     ],
                     onChange: (v) => change('ingredientMatch', v),
                   }),

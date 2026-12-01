@@ -27,12 +27,23 @@ import { useTokenLink } from './app/token-link.js';
 import { confirmResponse } from './features/account/forms.js';
 import { AuthScreen, AccountScreen } from './features/account/screens.js';
 import { requestApi } from './services/api.js';
-import { navigate, safeReturnPath } from './app/router.js';
+import {
+  navigate,
+  safeReturnPath,
+  safeAdminReturnPath,
+  confirmNavigation,
+  Link,
+} from './app/router.js';
 import { ErrorState, Button } from './components/ui/primitives.js';
 import { useSession } from './app/session.js';
 import { ErrorBoundary } from './components/ErrorBoundary.js';
-import { KitchenShell, AuthShell } from './components/kitchen/KitchenShell.js';
+import {
+  KitchenShell,
+  AuthShell,
+  AdminLoginShell,
+} from './components/kitchen/KitchenShell.js';
 import { Home, useHomeRecipes } from './features/home.js';
+import { PersonalWorkspace } from './components/kitchen/PersonalWorkspace.js';
 import { InteractionSession } from './features/community/interactions.js';
 import { NetworkWorkspace } from './features/community/network.js';
 import { Explore } from './features/search.js';
@@ -57,8 +68,8 @@ export function App() {
   const [notice, announce] = useState('');
   const [logoutPending, setLogoutPending] = useState(false);
   const logoutLock = useRef(false);
-  async function logout() {
-    if (logoutLock.current) return;
+  async function logout(destination = '/') {
+    if (logoutLock.current || !confirmNavigation()) return;
     logoutLock.current = true;
     setLogoutPending(true);
     try {
@@ -66,7 +77,7 @@ export function App() {
       confirmResponse(result, 204);
       await session.transition();
       announce('Đã đăng xuất.');
-      navigate('/', { replace: true });
+      navigate(destination, { replace: true, confirmed: true });
     } catch (error) {
       session.conceal();
       const next = await session.transition();
@@ -76,7 +87,10 @@ export function App() {
           : 'Chưa xác nhận đăng xuất. Phiên đã được kiểm tra lại; bạn có thể thử lại khi kết nối ổn định.',
       );
       if (next.status !== 'authenticated')
-        navigate('/auth/login', { replace: true });
+        navigate(
+          destination.startsWith('/admin/login') ? destination : '/auth/login',
+          { replace: true, confirmed: true },
+        );
     } finally {
       logoutLock.current = false;
       setLogoutPending(false);
@@ -89,10 +103,21 @@ export function App() {
       ['guest', 'expired'].includes(session.status)
     )
       navigate(
-        '/auth/login?' +
+        (accountRoute.access === 'admin' ? '/admin/login?' : '/auth/login?') +
           new URLSearchParams({
-            returnTo: safeReturnPath(pathname + search, '/account'),
+            returnTo:
+              accountRoute.access === 'admin'
+                ? safeAdminReturnPath(pathname + search)
+                : safeReturnPath(pathname + search, '/account'),
           }),
+        { replace: true, confirmed: true },
+      );
+    if (
+      accountRoute.id === 'adminLogin' &&
+      routeAccess('admin', session) === 'allowed'
+    )
+      navigate(
+        safeAdminReturnPath(new URLSearchParams(search).get('returnTo')),
         { replace: true },
       );
     if (accountRoute.access === 'guest' && session.status === 'authenticated')
@@ -100,7 +125,7 @@ export function App() {
         safeReturnPath(new URLSearchParams(search).get('returnTo'), '/account'),
         { replace: true },
       );
-  }, [pathname, search, accountRoute, session.status]);
+  }, [pathname, search, accountRoute, session.status, session.body]);
   const home = useHomeRecipes(route.page === 'home');
   useEffect(() => {
     document.title = `${accountRoute?.title || { home: 'Góc bếp', explore: 'Khám phá', detail: 'Công thức', profile: 'Hồ sơ', forbidden: 'Không có quyền', notfound: 'Không tìm thấy' }[route.page]} · Recipe Hub`;
@@ -153,9 +178,40 @@ export function App() {
     const privateRoute = ['authenticated', 'admin'].includes(
       accountRoute.access,
     );
+    const adminLogin = accountRoute.id === 'adminLogin';
+    const adminDenied = h(
+      'section',
+      { className: 'auth-panel admin-denied' },
+      h('h1', null, 'Không có quyền quản trị'),
+      h(
+        'p',
+        null,
+        'Tài khoản hiện tại vẫn đang đăng nhập. Bạn có thể về trang chủ hoặc đăng nhập bằng tài khoản quản trị.',
+      ),
+      h(Link, { href: '/', className: 'button' }, 'Quay về Recipe Hub'),
+      h(
+        Button,
+        {
+          className: 'button-secondary',
+          disabled: logoutPending,
+          onClick: () =>
+            logout(
+              '/admin/login?' +
+                new URLSearchParams({
+                  returnTo: safeAdminReturnPath(
+                    adminLogin
+                      ? new URLSearchParams(search).get('returnTo')
+                      : pathname + search,
+                  ),
+                }),
+            ),
+        },
+        logoutPending ? 'Đang đăng xuất…' : 'Đổi tài khoản',
+      ),
+    );
     if (
       session.status === 'error' &&
-      (privateRoute || accountRoute.access === 'guest')
+      (privateRoute || adminLogin || accountRoute.access === 'guest')
     )
       content = h(
         'section',
@@ -166,6 +222,9 @@ export function App() {
         }),
       );
     else if (
+      (adminLogin &&
+        (session.status === 'unknown' ||
+          routeAccess('admin', session) === 'allowed')) ||
       (privateRoute && session.status !== 'authenticated') ||
       (accountRoute.access === 'guest' &&
         ['unknown', 'authenticated'].includes(session.status))
@@ -175,6 +234,18 @@ export function App() {
         { className: 'page-panel', role: 'status' },
         'Đang xác minh phiên…',
       );
+    else if (adminLogin)
+      content =
+        session.status === 'authenticated'
+          ? adminDenied
+          : h(AuthScreen, {
+              admin: true,
+              kind: 'login',
+              session,
+              tokenLink,
+              search,
+              announce,
+            });
     else if (accountRoute.feature === 'recommendations')
       content = h(Recommendations, { key: session.revision, session });
     else if (accountRoute.feature === 'cooking')
@@ -208,7 +279,7 @@ export function App() {
               page: route.page,
               search,
             })
-          : h(PageError, { forbidden: true });
+          : adminDenied;
     else
       content =
         accountRoute.feature === 'editor'
@@ -223,7 +294,7 @@ export function App() {
                 key: session.revision,
                 kind: route.page,
                 session,
-                logout,
+                logout: () => logout(),
                 logoutPending,
                 announce,
               })
@@ -235,10 +306,30 @@ export function App() {
                 announce,
               });
   }
+  if (
+    session.status === 'authenticated' &&
+    [
+      'myRecipes',
+      'myCollections',
+      'editCollection',
+      'mealPlanner',
+      'shoppingLists',
+      'shoppingDetail',
+    ].includes(route.page)
+  ) {
+    content = h(PersonalWorkspace, { pathname, search }, content);
+  }
   return h(
-    pathname.startsWith('/auth/') ? AuthShell : KitchenShell,
+    pathname === '/admin/login'
+      ? AdminLoginShell
+      : pathname.startsWith('/auth/')
+        ? AuthShell
+        : KitchenShell,
     {
       pathname,
+      locationKey: pathname + search + hash,
+      logout: () => logout(),
+      logoutPending,
       auth,
       sessionRevision: session.revision,
     },

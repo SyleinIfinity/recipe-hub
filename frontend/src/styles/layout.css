@@ -214,7 +214,7 @@ textarea {
   min-width: 0;
   width: 100%;
   height: var(--rh-size-field);
-  border: 1px solid var(--rh-color-field-border);
+  border: 1px solid var(--rh-color-border-control);
   border-radius: var(--rh-radius-control);
   background: var(--rh-color-surface-primary);
   padding: 10px 13px;
@@ -514,4 +514,93 @@ div.form-error,
     width: var(--rh-auth-form-width);
     padding-block: var(--rh-spacing-16);
   }
+}
+
+.account-disclosure {
+  position: relative;
+  min-width: 0;
+}
+.account-disclosure > button {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: var(--rh-color-surface-primary);
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--rh-radius-control);
+  min-height: 44px;
+  font: inherit;
+  font-weight: 600;
+  width: 100%;
+  cursor: pointer;
+}
+.account-entry svg {
+  flex-shrink: 0;
+}
+.disclosure-chevron {
+  display: inline-flex;
+  transform: rotate(90deg);
+  flex: none;
+}
+.account-entry[aria-expanded='true'] .disclosure-chevron {
+  transform: rotate(-90deg);
+}
+.account-popover:not([hidden]) {
+  display: grid;
+}
+.account-popover {
+  position: absolute;
+  z-index: 15;
+  top: 100%;
+  right: 0;
+  width: min(14rem, calc(100vw - 2rem));
+  padding: 0.4rem;
+  background: var(--rh-color-surface-primary);
+  border: 1px solid var(--rh-color-border-control);
+  border-radius: var(--rh-radius-control);
+}
+.account-popover > button,
+.header-end .account-popover > a {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  color: var(--rh-color-text-primary);
+}
+.account-popover > button {
+  border-top: 1px solid var(--rh-color-border-subtle);
+  cursor: pointer;
+}
+.account-popover > :is(a, button):hover {
+  background: var(--rh-color-sage-tint);
+}
+.admin-auth-shell {
+  min-height: 100vh;
+  background: var(--rh-color-background);
+}
+.admin-auth-main {
+  display: grid;
+  place-items: start center;
+  padding: clamp(2rem, 9vh, 6rem) var(--rh-page-gutter);
+}
+.admin-auth-card {
+  width: min(100%, 28rem);
+  padding: clamp(1.4rem, 4vw, 2.6rem);
+  border: 1px solid var(--rh-color-border-subtle);
+  border-radius: var(--rh-radius-card);
+  background: var(--rh-color-surface-primary);
+}
+.admin-auth-card > svg {
+  color: var(--rh-color-sage);
+  margin-bottom: 1rem;
+}
+.admin-denied {
+  max-width: 40rem;
+}
+.admin-denied .button {
+  margin: 0.4rem 0.6rem 0.4rem 0;
 }

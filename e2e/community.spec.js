@@ -407,9 +407,18 @@ test('Community, independent personal libraries and owner replies persist for tw
     await expect(
       reader.getByText('Tác giả bạn theo dõi đã đăng công thức.'),
     ).toBeVisible();
-    await reader.screenshot({ path: screenshotPath('notifications-1440.png') });
+    await capture(reader, 'notifications');
+    await reader.getByRole('link', { name: /^Chưa đọc/ }).click();
+    await expect(
+      reader.getByText('Tác giả bạn theo dõi đã đăng công thức.'),
+    ).toBeVisible();
+    await reader.getByRole('link', { name: 'Tất cả', exact: true }).click();
     await btn(reader, 'Đánh dấu tất cả đã đọc').click();
     await expect(reader.getByText('Đã đọc', { exact: true })).toBeVisible();
+    await reader.getByRole('link', { name: /^Chưa đọc/ }).click();
+    await expect(
+      reader.getByRole('heading', { name: 'Bạn đã đọc hết thông báo' }),
+    ).toBeVisible();
     const feed = '/recipes?view=posts&category=' + category.id;
     await reader.goto(feed);
     const post = reader
@@ -663,11 +672,20 @@ test('Collections persist order, share only visible recipes and revoke the share
   const user = await kitchen.identity.models.User.findOne({ email });
   const actor = { user },
     dishes = [];
+  const cover = await kitchen.media.service.uploadImage(
+    actor,
+    { buffer: photo, mime: 'image/png' },
+    'recipe_cover',
+    randomUUID(),
+  );
   for (const title of ['Canh bí đỏ', 'Cơm gừng']) {
     const draft = await kitchen.recipes.service.create(
       actor,
       {
         title,
+        ...(title === 'Cơm gừng'
+          ? { coverImageAssetId: String(cover._id) }
+          : {}),
         description: 'Món ăn gia đình dễ chuẩn bị.',
         categoryId: category.id,
         difficulty: 'easy',
@@ -686,11 +704,44 @@ test('Collections persist order, share only visible recipes and revoke the share
     );
   }
   await page.getByRole('link', { name: 'Bộ sưu tập', exact: true }).click();
-  await label(page, 'Tên bộ sưu tập mới').fill('Bữa cơm nhà');
-  await btn(page, 'Tạo bộ sưu tập').click();
   await expect(
-    page.getByRole('heading', { name: 'Bữa cơm nhà' }),
+    page.getByRole('heading', { name: 'Tạo bộ sưu tập đầu tiên' }),
   ).toBeVisible();
+  await capture(page, 'collections-empty');
+  await btn(page, 'Tạo bộ sưu tập').click();
+  const createDialog = page.getByRole('dialog');
+  await label(createDialog, 'Tên bộ sưu tập mới').fill('Bữa cơm nhà');
+  const createCalls = [];
+  await page.route('**/api/v1/me/collections', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    createCalls.push({
+      key: route.request().headers()['idempotency-key'],
+      body: route.request().postData(),
+    });
+    if (createCalls.length > 1) return route.fallback();
+    const response = await route.fetch({
+      url: 'http://127.0.0.1:' + kitchen.port + '/api/v1/me/collections',
+    });
+    expect(response.status()).toBe(201);
+    await route.abort('failed');
+  });
+  await btn(createDialog, 'Tạo bộ sưu tập').click();
+  await expect(btn(createDialog, 'Kiểm tra yêu cầu')).toBeVisible();
+  await btn(createDialog, 'Đóng').click();
+  await page.getByRole('link', { name: 'Thực đơn tuần', exact: true }).click();
+  await page.getByRole('link', { name: 'Bộ sưu tập', exact: true }).click();
+  await btn(page, 'Kiểm tra yêu cầu').click();
+  await expect.poll(() => createCalls.length).toBe(2);
+  expect(createCalls[1]).toEqual(createCalls[0]);
+  expect(
+    await kitchen.recipes.social.models.Collection.countDocuments({
+      ownerId: user._id,
+    }),
+  ).toBe(1);
+  await expect(
+    page.getByRole('heading', { name: 'Bữa cơm nhà', level: 1 }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/my\/collections\/[a-f0-9]{24}$/);
   const ownerUrl = page.url();
   for (const dish of dishes) {
     await page.goto('/recipes/' + dish.slug);
@@ -702,6 +753,9 @@ test('Collections persist order, share only visible recipes and revoke the share
   }
   await page.goto(ownerUrl);
   await btn(page, 'Lên · Cơm gừng').click();
+  await page
+    .getByText('Chỉnh sửa thông tin bộ sưu tập', { exact: true })
+    .click();
   await label(page, 'Quyền xem').selectOption('public');
   await label(page, 'Mô tả').fill('Hai món cho bữa tối.');
   await btn(page, 'Lưu thay đổi').click();
@@ -716,6 +770,24 @@ test('Collections persist order, share only visible recipes and revoke the share
       'Canh bí đỏ',
     ]);
     await capture(page, 'collections');
+    await page
+      .getByRole('link', { name: 'Bộ sưu tập của tôi', exact: true })
+      .click();
+    await expect(page.getByRole('link', { name: 'Bữa cơm nhà' })).toBeVisible();
+    await expect(page.getByText('Công khai · 2 công thức')).toBeVisible();
+    const coverImage = page.locator('.collection-thumbnail img.recipe-image');
+    await expect(coverImage).toHaveAttribute(
+      'src',
+      /\/api\/v1\/recipes\/.+\/images\//,
+    );
+    await expect
+      .poll(() => coverImage.evaluate((image) => image.naturalWidth))
+      .toBeGreaterThan(0);
+    await capture(page, 'collections-populated');
+    await page.getByRole('link', { name: 'Bữa cơm nhà' }).click();
+    await page
+      .getByText('Chỉnh sửa thông tin bộ sưu tập', { exact: true })
+      .click();
     const collectionId = new URL(ownerUrl).pathname.split('/').at(-1);
     await kitchen.recipes.social.models.Collection.updateOne(
       { _id: collectionId },
@@ -727,6 +799,8 @@ test('Collections persist order, share only visible recipes and revoke the share
     await expect(label(page, 'Mô tả')).toHaveValue('Nội dung đang soạn');
     await expect(btn(page, 'Lưu thay đổi')).toBeDisabled();
     await btn(page, 'Tải lại bản trên máy chủ').click();
+    await expect(label(page, 'Mô tả')).toHaveValue('Nội dung đang soạn');
+    await btn(page, 'Dùng bản trên máy chủ').click();
     await expect(label(page, 'Mô tả')).toHaveValue('Thay đổi từ phiên khác');
     await kitchen.recipes.Recipe.updateOne(
       { _id: dishes[1]._id },
@@ -772,6 +846,11 @@ test('Cooking workspace saves meals, copies a week and resyncs a shopping snapsh
     randomUUID(),
   );
   const week = '/my/meal-plans?week=2026-12-28';
+  await page.goto('/my/shopping-lists');
+  await expect(
+    page.getByRole('link', { name: 'Đi đến thực đơn tuần' }),
+  ).toBeVisible();
+  await capture(page, 'shopping-list-empty');
   await page.goto('/account');
   await btn(page, 'Tổng quan bếp của tôi').click();
   await expect(
@@ -782,49 +861,115 @@ test('Cooking workspace saves meals, copies a week and resyncs a shopping snapsh
   await page.goto('/my/recipes');
   await page.getByRole('link', { name: 'Thực đơn tuần' }).click();
   await page.goto(week);
-  await btn(page, 'Thêm món · Thứ Hai').click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Nguồn công thức').selectOption('own');
-  await btn(dialog, 'Canh bí').click();
-  await label(page, 'Khẩu phần').fill('4');
+  const meal = (tab) => btn(tab, 'Sửa Canh bí · Thứ Hai · Bữa tối');
+  async function adjust(tab, count) {
+    await meal(tab).click();
+    await label(tab.getByRole('dialog'), 'Khẩu phần').fill(String(count));
+    await btn(tab, 'Áp dụng thay đổi món').click();
+  }
+  async function addMeal() {
+    await btn(page, 'Thêm món · Thứ Hai · Bữa tối').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Nguồn công thức').selectOption('own');
+    await dialog.getByRole('button', { name: /^Canh bí/ }).click();
+    await label(dialog, 'Khẩu phần').fill('4');
+    await btn(dialog, 'Thêm vào thực đơn').click();
+  }
+  await addMeal();
+  await addMeal();
+  await expect(meal(page)).toHaveCount(2);
+  await meal(page).first().click();
+  await page
+    .getByRole('combobox', { name: 'Ngày', exact: true })
+    .selectOption('6');
+  await page
+    .getByRole('combobox', { name: 'Bữa', exact: true })
+    .selectOption('snack');
+  await btn(page, 'Áp dụng thay đổi món').click();
+  await btn(page, 'Sửa Canh bí · Chủ nhật · Bữa phụ').click();
+  await btn(page, 'Bỏ món khỏi bữa').click();
+  await expect(meal(page)).toHaveCount(1);
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await btn(page, 'Tuần sau').click();
+  await expect(page).toHaveURL(/week=2026-12-28$/);
   await btn(page, 'Lưu thực đơn').click();
   await expect(btn(page, 'Tạo danh sách đi chợ')).toBeEnabled();
   await page.reload();
-  await expect(label(page, 'Khẩu phần')).toHaveValue('4');
+  await expect(meal(page)).toContainText('4 khẩu phần');
   await capture(page, 'meal-planner');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await btn(page, 'Chủ nhật 03/01').click();
+  await expect(btn(page, 'Thêm món · Chủ nhật · Bữa sáng')).toBeVisible();
+  await expect(meal(page)).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 900 });
   const second = await page.context().newPage();
   try {
     await kitchen.route(second);
     await second.goto(week);
-    await label(second, 'Khẩu phần').fill('5');
+    await adjust(second, 5);
     await btn(second, 'Lưu thực đơn').click();
     await expect(btn(second, 'Tạo danh sách đi chợ')).toBeEnabled();
   } finally {
     await second.close();
   }
-  await label(page, 'Khẩu phần').fill('6');
+  await adjust(page, 6);
   await btn(page, 'Lưu thực đơn').click();
   await expect(btn(page, 'Tải lại bản trên máy chủ')).toBeVisible();
-  await expect(label(page, 'Khẩu phần')).toHaveValue('6');
+  await expect(meal(page)).toContainText('6 khẩu phần');
   await btn(page, 'Tải lại bản trên máy chủ').click();
-  await expect(label(page, 'Khẩu phần')).toHaveValue('5');
-  await label(page, 'Khẩu phần').fill('4');
+  await expect(meal(page)).toContainText('6 khẩu phần');
+  await btn(page, 'Dùng bản trên máy chủ').click();
+  await expect(meal(page)).toContainText('5 khẩu phần');
+  await adjust(page, 4);
   await btn(page, 'Lưu thực đơn').click();
   await expect(btn(page, 'Tạo danh sách đi chợ')).toBeEnabled();
   await btn(page, 'Tuần sau').click();
   await btn(page, 'Sao chép tuần trước').click();
   await btn(page, 'Xác nhận sao chép').click();
-  await expect(label(page, 'Khẩu phần')).toHaveValue('4');
+  await expect(meal(page)).toContainText('4 khẩu phần');
   await btn(page, 'Tuần trước').click();
+  await page.evaluate(() => {
+    const send = window.fetch.bind(window);
+    window.fetch = async (url, init) => {
+      const response = await send(url, init);
+      if (
+        init?.method === 'POST' &&
+        String(url).endsWith('/me/shopping-lists') &&
+        response.status === 201
+      ) {
+        window.fetch = send;
+        throw new TypeError('Lost generation response');
+      }
+      return response;
+    };
+  });
+  const keys = [];
+  page.on('request', (req) => {
+    if (req.method() === 'POST' && req.url().endsWith('/me/shopping-lists'))
+      keys.push(req.headers()['idempotency-key']);
+  });
   await btn(page, 'Tạo danh sách đi chợ').click();
+  await expect(btn(page, 'Kiểm tra yêu cầu')).toBeVisible();
+  page.once('dialog', (dialog) => dialog.accept());
+  await btn(page, 'Tuần sau').click();
+  await btn(page, 'Tuần trước').click();
+  await btn(page, 'Kiểm tra yêu cầu').click();
   await expect(page.getByRole('checkbox', { name: 'Bí đỏ' })).toBeVisible();
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).toBe(keys[0]);
+  expect(
+    await kitchen.recipes.social.models.ShoppingList.countDocuments({
+      ownerId: user._id,
+    }),
+  ).toBe(1);
   const listUrl = page.url();
-  await label(page, 'Tên mặt hàng').fill('Trà xanh');
   await btn(page, 'Thêm mặt hàng').click();
+  await label(page, 'Tên mặt hàng').fill('Trà xanh');
+  await btn(page, 'Lưu mặt hàng').click();
   await page.getByRole('checkbox', { name: 'Trà xanh' }).click();
   await expect(page.getByText(/Đã mua 1\/2 mục/)).toBeVisible();
   await page.goto(week);
-  await label(page, 'Khẩu phần').fill('6');
+  await adjust(page, 6);
   await btn(page, 'Lưu thực đơn').click();
   await expect(btn(page, 'Tạo danh sách đi chợ')).toBeEnabled();
   await page.goto(listUrl);
@@ -835,6 +980,14 @@ test('Cooking workspace saves meals, copies a week and resyncs a shopping snapsh
   await capture(page, 'shopping-list');
   await btn(page, 'Lưu trữ danh sách').click();
   await expect(btn(page, 'Mở lại danh sách')).toBeVisible();
+  await page.goto('/my/shopping-lists?status=archived');
+  await expect(
+    page.getByRole('link', { name: /Đi chợ tuần.*Đã mua 1\/2 mục/ }),
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'Đang sử dụng' }).click();
+  await expect(
+    page.getByRole('link', { name: 'Đi đến thực đơn tuần' }),
+  ).toBeVisible();
 });
 
 test('Recommendation discovery filters real ingredients and time, switches consent and deletes feedback', async ({

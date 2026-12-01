@@ -409,7 +409,7 @@ test('BE13 Firefox Swagger User reviews/comments/reports and Admin audited moder
     await expect(moderation.getByText('Đã ghi nhận quyết định.')).toBeVisible();
     await reader.goto('http://127.0.0.1:5175/admin/reports');
     await expect(
-      reader.getByRole('heading', { name: 'Bạn không có quyền truy cập' }),
+      reader.getByRole('heading', { name: 'Không có quyền quản trị' }),
     ).toBeVisible();
     await reader.goto('http://127.0.0.1:5175/recipes/' + recipe.slug);
     await reader

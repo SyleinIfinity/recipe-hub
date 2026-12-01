@@ -2521,18 +2521,39 @@ it('COL-02/04 returns ordered public cards, removes hidden cover and counts only
   const read = async () => (await get(publicPath)).body.data;
   expect((await read()).items.map((r) => r.recipeId)).toEqual([two, one]);
   const asset = new mongoose.Types.ObjectId();
+  const alternate = new mongoose.Types.ObjectId();
+  await recipes.Recipe.updateOne(
+    { _id: one },
+    { $set: { coverImageAssetId: alternate } },
+  );
   await recipes.Recipe.updateOne(
     { _id: two },
     { $set: { coverImageAssetId: asset } },
   );
   expect((await read()).coverImageUrl).toContain(String(asset));
+  const listing = '/api/v1/users/' + ownerId + '/collections';
+  expect((await get(listing)).body.data[0]).toMatchObject({
+    recipeCount: 2,
+    coverImageUrl: (await read()).coverImageUrl,
+  });
   await recipes.Recipe.updateOne(
     { _id: two },
     { $set: { moderationStatus: 'hidden' } },
   );
   const visible = await read();
   expect(visible.items.map((r) => r.recipeId)).toEqual([one]);
-  expect(visible.coverImageUrl).toBeNull();
+  expect(visible.coverImageUrl).toContain(String(alternate));
+  for (const [path, session, recipeCount] of [
+    [listing, undefined, 1],
+    [collectionPath, b, 2],
+  ]) {
+    const card = (await get(path, session)).body.data[0];
+    expect(card).toMatchObject({
+      recipeCount,
+      coverImageUrl: visible.coverImageUrl,
+    });
+    expect(JSON.stringify(card)).not.toContain(two);
+  }
   expect(JSON.stringify(visible)).not.toContain(two);
   expect((await get(own, b)).body.data.recipeIds).toEqual([two, one]);
   await identity.models.User.updateOne(
@@ -2540,8 +2561,16 @@ it('COL-02/04 returns ordered public cards, removes hidden cover and counts only
     { status: 'suspended' },
   );
   expect((await read()).items).toEqual([]);
-  const listing = '/api/v1/users/' + ownerId + '/collections';
-  expect((await get(listing)).body.meta.total).toBe(1);
+  const publicListing = await get(listing);
+  expect(publicListing.body.meta.total).toBe(1);
+  expect(publicListing.body.data[0]).toMatchObject({
+    recipeCount: 0,
+    coverImageUrl: null,
+  });
+  expect((await get(collectionPath, b)).body.data[0]).toMatchObject({
+    recipeCount: 2,
+    coverImageUrl: null,
+  });
   await identity.models.User.updateOne(
     { _id: b.actor.user._id },
     { status: 'suspended' },
@@ -2723,7 +2752,13 @@ it('SHOP-01..05 scales and merges compatible units, preserves manual purchases a
   );
   expect((await get(path, c)).status).toBe(404);
   expect((await get(path, admin)).status).toBe(404);
-  expect((await get(shopping, b)).body.data[0].listId).toBe(list.listId);
+  expect((await get(shopping, b)).body.data[0]).toMatchObject({
+    listId: list.listId,
+    itemCount: 3,
+    purchasedCount: 0,
+  });
+  expect((await get(shopping + '?status=archived', b)).body.meta.total).toBe(0);
+  expect((await get(shopping + '?status=invalid', b)).status).toBe(400);
   const manual = {
     name: 'Trà',
     quantity: 1,
@@ -2791,6 +2826,15 @@ it('SHOP-01..05 scales and merges compatible units, preserves manual purchases a
     (await write(b, 'patch', path, { version: 5, status: 'archived' })).body
       .data.status,
   ).toBe('archived');
+  const archive = (await get(shopping + '?status=archived&limit=1', b)).body;
+  expect(archive.meta.total).toBe(1);
+  expect(archive.data[0]).toMatchObject({
+    listId: list.listId,
+    itemCount: 3,
+    purchasedCount: 0,
+  });
+  expect((await get(shopping + '?status=active', b)).body.meta.total).toBe(0);
+  expect((await get(shopping + '?status=archived', c)).body.meta.total).toBe(0);
   expect(
     (await write(b, 'post', path + '/items', { version: 6, manual })).status,
   ).toBe(409);

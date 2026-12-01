@@ -28,7 +28,7 @@ export function searchFilter(query) {
     filter.totalMinutes = { $gte: 0, $lte: query.maxMinutes };
   if (query.ingredientIds)
     filter['ingredients.ingredientId'] = {
-      [query.ingredientMatch === 'all' ? '$all' : '$in']: query.ingredientIds
+      [query.ingredientMatch === 'any' ? '$in' : '$all']: query.ingredientIds
         .split(',')
         .map((id) => new mongoose.Types.ObjectId(id)),
     };

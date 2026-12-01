@@ -103,7 +103,7 @@ it('SRCH-15..17/21..23/29 query builder ANDs whitelisted filters and all canonic
   expect(
     searchFilter(searchQuery.parse({ ingredientIds: a }))[
       'ingredients.ingredientId'
-    ].$in.map(String),
+    ].$all.map(String),
   ).toEqual([a]);
 });
 it('FAV-19 rejects user override/filter/body injection; empty body tolerated', () => {

@@ -1,0 +1,269 @@
+.shopping-page {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.shopping-page > * {
+  max-inline-size: 64rem;
+}
+.shopping-heading h1,
+.shopping-heading p {
+  margin: 0;
+}
+.shopping-heading p,
+.shopping-library span,
+.shopping-item-tools,
+.shopping-back {
+  color: var(--rh-color-text-secondary);
+}
+.shopping-heading p {
+  margin-block: 0.45rem 1.4rem;
+}
+.shopping-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: var(--rh-size-target);
+  margin-bottom: 0.4rem;
+}
+.shopping-tabs {
+  display: flex;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+  margin-block: 1rem;
+}
+.shopping-tabs > a,
+.shopping-tabs > .shopping-filter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 0.85rem;
+  min-height: var(--rh-size-target);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--rh-color-text-secondary);
+  text-decoration: none;
+  border-radius: var(--rh-radius-control);
+}
+.shopping-tabs > [aria-current='page'],
+.shopping-tabs > [aria-pressed='true'] {
+  background: var(--rh-color-sage-tint);
+  color: var(--rh-color-sage);
+  border-color: currentColor;
+  font-weight: 700;
+}
+.shopping-tabs > :hover {
+  background: var(--rh-color-surface-secondary);
+}
+.shopping-library,
+.shopping-group ul,
+.shopping-preview ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.shopping-library li + li {
+  border-top: 1px solid var(--rh-color-border-subtle);
+}
+.shopping-library li > a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(7rem, 12rem) auto;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.1rem 0.4rem;
+  text-decoration: none;
+  color: inherit;
+}
+.shopping-library li > a:hover strong {
+  text-decoration: underline;
+}
+.shopping-library strong,
+.shopping-library span {
+  display: block;
+}
+.shopping-library strong {
+  font-size: var(--rh-font-size-card);
+}
+.shopping-library span {
+  margin-top: 0.2rem;
+  font-size: var(--rh-font-size-small);
+}
+.shopping-progress {
+  display: grid;
+  gap: 0.4rem;
+  font-variant-numeric: tabular-nums;
+}
+.shopping-page > .shopping-progress {
+  padding: 1rem 1.25rem;
+  border-radius: var(--rh-radius-card);
+  background: var(--rh-color-sage-tint);
+  color: var(--rh-color-sage);
+  font-weight: 600;
+}
+.shopping-progress progress {
+  width: 100%;
+  height: 0.45rem;
+  border: 0;
+  border-radius: var(--rh-radius-pill);
+  appearance: none;
+  background: var(--rh-color-surface-primary);
+  color: var(--rh-color-sage);
+  accent-color: var(--rh-color-sage);
+}
+.shopping-progress progress::-moz-progress-bar {
+  background: var(--rh-color-sage);
+}
+.shopping-progress progress::-webkit-progress-bar {
+  background: var(--rh-color-surface-primary);
+}
+.shopping-progress progress::-webkit-progress-value {
+  background: var(--rh-color-sage);
+}
+.shopping-toolbar,
+.shopping-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.shopping-toolbar {
+  justify-content: space-between;
+  margin-block: 1.1rem;
+}
+.shopping-toolbar .shopping-tabs {
+  margin: 0;
+}
+.shopping-group {
+  margin-block: 1.65rem;
+}
+.shopping-group h2 {
+  font-size: var(--rh-font-size-h3);
+  margin: 0;
+  padding-bottom: 0.5rem;
+  border-bottom: 2px solid var(--rh-color-border-subtle);
+}
+.shopping-item {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  column-gap: 1rem;
+  padding: 0.4rem 0.35rem;
+  border-bottom: 1px solid var(--rh-color-border-subtle);
+}
+.shopping-tick {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: var(--rh-size-target);
+  cursor: pointer;
+}
+.shopping-tick input {
+  width: 1.28rem;
+  height: 1.28rem;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--rh-color-sage);
+}
+.shopping-amount {
+  text-align: end;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.shopping-item.is-bought .shopping-tick span {
+  text-decoration: line-through;
+  color: var(--rh-color-text-secondary);
+}
+.shopping-item-tools {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline-start: 2.1rem;
+  flex-wrap: wrap;
+}
+.shopping-item-tools .shopping-plain {
+  background: transparent;
+  border: 0;
+  padding-inline: 0.7rem;
+  min-height: var(--rh-size-target);
+  color: var(--rh-color-link);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.shopping-list-actions {
+  margin-top: 2rem;
+}
+.shopping-editor,
+.shopping-preview {
+  padding: clamp(0.8rem, 2vw, 1.5rem);
+  border-radius: var(--rh-radius-card);
+  border: 1px solid var(--rh-color-border-subtle);
+  background: var(--rh-color-surface-primary);
+  margin-block: 1.25rem;
+}
+.shopping-editor h2,
+.shopping-preview h2 {
+  margin: 0 0 0.8rem;
+  font-size: var(--rh-font-size-h3);
+}
+.shopping-editor-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.8rem;
+  margin-bottom: 1rem;
+}
+.shopping-editor label {
+  display: grid;
+  gap: 0.3rem;
+}
+.shopping-editor input {
+  min-width: 0;
+  width: 100%;
+  min-height: var(--rh-size-field);
+  padding: 0.5rem;
+  border: 1px solid var(--rh-color-field-border);
+  border-radius: var(--rh-radius-control);
+  background: var(--rh-color-surface-primary);
+  color: inherit;
+  font: inherit;
+}
+.shopping-preview li {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  border-block-start: 1px solid var(--rh-color-border-subtle);
+  padding-block: 0.65rem;
+}
+.shopping-preview .shopping-actions {
+  margin-top: 1rem;
+}
+@media (max-width: 570px) {
+  .shopping-library li > a {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.6rem;
+  }
+  .shopping-library li .shopping-progress {
+    grid-column: 1;
+  }
+  .shopping-library li svg {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+  .shopping-toolbar {
+    gap: 0.8rem;
+  }
+  .shopping-tabs > .shopping-filter {
+    padding-inline: 0.7rem;
+  }
+}
+@media (forced-colors: active) {
+  .shopping-progress progress {
+    appearance: auto;
+  }
+  .shopping-tabs > [aria-current='page'],
+  .shopping-tabs > [aria-pressed='true'] {
+    border: 2px solid SelectedItem;
+  }
+}

@@ -45,3 +45,9 @@ Các action trong audit log hiện gồm quyết định trạng thái user, ki�
 Các API thực đơn, danh sách đi chợ và phản hồi lấy owner từ phiên. Cả admin cũng phải qua điều kiện owner. Private read dùng `private, no-store`. Khi đọc thực đơn hoặc tạo snapshot, service lấy công thức đang public hoặc bản thuộc owner và còn hiệu lực. Khi mất quyền, thực đơn giữ vị trí bữa để người dùng có thể xóa hoặc thay món. Snapshot chỉ giữ các trường nguyên liệu đã được phép đọc lúc tạo.
 
 Gợi ý áp visibility và bộ lọc cứng trước khi trả DTO. API tách bộ lọc chủ động với tín hiệu hành vi theo consent. Tùy chọn `explain=1` trên endpoint cá nhân cho phép server gửi các câu dựng sẵn từ dữ liệu công khai của một món đến model loopback. Model chọn một chỉ số, server kiểm tra và tự dựng câu trả về. Timeout, quota, response lỗi hay model tắt đều dùng câu xác định trước. [Giải thích](../backend/src/modules/recommendations/explanation.js)
+
+## Cổng quản trị và bản soạn trong phiên
+
+Khách mở trang quản trị được đưa tới `/admin/login`. Cổng này xác thực qua cùng `POST /auth/login` và xác nhận lại danh tính bằng `GET /auth/me`. Đích trở về phải thuộc tập route quản trị đã đăng ký. Liên kết nhật ký chấp nhận một `targetId` hợp lệ. Backend tiếp tục kiểm tra session và role ở mỗi request. Tài khoản thường có thể về trang chủ với phiên hiện tại hoặc chủ động đổi tài khoản qua logout.
+
+Logout kiểm tra guard rời trang trước khi gửi POST. Khi mất phản hồi, ứng dụng kiểm tra lại phiên. Các yêu cầu có khóa cho tạo bộ sưu tập và thao tác thực đơn giữ payload và key trong bộ nhớ của phiên đã xác nhận để xử lý việc rời rồi mở lại màn hình. Đổi danh tính hoặc tải lại toàn bộ tab kết thúc phạm vi khôi phục này. Sau khi tải lại tab, hãy kiểm tra tài nguyên đã tạo trước khi gửi yêu cầu mới.

@@ -59,4 +59,9 @@ export const searchQuery = z
   .refine(
     (v) => !v.ingredientMatch || Boolean(v.ingredientIds),
     'ingredientMatch requires ingredientIds',
+  )
+  .transform((query) =>
+    query.ingredientIds
+      ? { ...query, ingredientMatch: query.ingredientMatch ?? 'all' }
+      : query,
   );

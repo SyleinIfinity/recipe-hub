@@ -398,10 +398,14 @@ test('FE04 search, filters, paging, Back/Forward, detail and profile use real AP
     .check();
   await expect(page).not.toHaveURL(/ingredientMatch=/);
   await page.getByRole('button', { name: 'Áp dụng bộ lọc' }).click();
-  await expect(page).toHaveURL(/ingredientMatch=any/);
+  await expect(page).toHaveURL(/ingredientMatch=all/);
   await page
     .getByRole('checkbox', { name: 'Đậu hũ FE04', exact: true })
     .check();
+  await expect(page.getByLabel('Cách khớp')).toHaveValue('all');
+  await page.getByLabel('Cách khớp').selectOption('any');
+  await page.getByRole('button', { name: 'Áp dụng bộ lọc' }).click();
+  await expect(page).toHaveURL(/ingredientMatch=any/);
   await page.getByLabel('Cách khớp').selectOption('all');
   await page.getByRole('button', { name: 'Áp dụng bộ lọc' }).click();
   await expect(page).toHaveURL(/ingredientMatch=all/);
@@ -409,6 +413,16 @@ test('FE04 search, filters, paging, Back/Forward, detail and profile use real AP
     page.getByRole('button', { name: 'Bỏ Đậu hũ FE04', exact: true }),
   ).toBeVisible();
   await expect(page.locator('.explore .recipe-card')).toHaveCount(2);
+  await page.reload();
+  await expect(page.getByLabel('Cách khớp')).toHaveValue('all');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.screenshot({
+    path: screenshotPath('ingredient-filter-all-1440.png'),
+  });
+  await page.goBack();
+  await expect(page.getByLabel('Cách khớp')).toHaveValue('any');
+  await page.goForward();
+  await expect(page.getByLabel('Cách khớp')).toHaveValue('all');
   await page
     .locator('.explore .recipe-card')
     .getByRole('link', { name: rows[0].title, exact: true })

@@ -653,3 +653,146 @@ test('Admin edits catalog entries, finds disabled entries and keeps changes afte
     await harness.catalog.models.Ingredient.deleteMany({ name: ingredient });
   }
 });
+
+test('Admin deep links confirm the server role and return to the admin portal after expiry', async ({
+  page,
+}) => {
+  await harness.route(page);
+  const user = credentials();
+  await register(page, user);
+  await page.goto('/admin/users');
+  await expect(page).toHaveURL(/\/admin\/login\?returnTo=%2Fadmin%2Fusers$/);
+  const heading = page.getByRole('heading', { name: 'Cổng quản trị' });
+  await expect(heading).toBeVisible();
+  for (const [width, height] of [
+    [1920, 1080],
+    [1280, 800],
+    [768, 1024],
+    [390, 844],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
+  await page.screenshot({ path: screenshotPath('admin-login-1440.png') });
+  await expect(page.getByRole('link', { name: 'Đăng ký' })).toHaveCount(0);
+  async function submit(password) {
+    await page.getByLabel('Email *', { exact: true }).fill(user.email);
+    await page.getByLabel('Mật khẩu *', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+  }
+  await submit('incorrect secret');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByLabel('Email *', { exact: true })).toHaveValue(
+    user.email,
+  );
+  await submit(user.password);
+  await expect(
+    page.getByRole('heading', { name: 'Không có quyền quản trị' }),
+  ).toBeVisible();
+  await page.goto('/admin');
+  await expect(
+    page.getByRole('heading', { name: 'Không có quyền quản trị' }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      async () => (await fetch('/api/v1/admin/users')).status,
+    ),
+  ).toBe(403);
+  await page.getByRole('button', { name: 'Đổi tài khoản' }).click();
+  await expect(heading).toBeVisible();
+  const admin = await harness.identity.models.User.findOneAndUpdate(
+    { email: user.email },
+    { role: 'admin' },
+    { returnDocument: 'after' },
+  );
+  await page.goto('/admin/users');
+  await submit(user.password);
+  await expect(page).toHaveURL(/\/admin\/users$/);
+  await page.goto('/admin/login?returnTo=https%3A%2F%2Foutside.example');
+  await expect(page).toHaveURL(/\/admin$/);
+  await harness.identity.models.Session.deleteMany({ userId: admin._id });
+  await page.getByRole('link', { name: 'Tài khoản', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/login\?returnTo=%2Fadmin%2Fusers$/);
+  await harness.identity.models.User.updateOne(
+    { _id: admin._id },
+    { status: 'suspended' },
+  );
+  await submit(user.password);
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(heading).toBeVisible();
+});
+
+test('Account disclosure supports hover, pin, keyboard dismissal, links and mobile logout', async ({
+  page,
+  browser,
+}) => {
+  await harness.route(page);
+  const user = credentials();
+  await register(page, user);
+  await login(page, user, '/my/recipes');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const trigger = page.getByRole('button', { name: user.name, exact: true });
+  const menu = page.getByRole('navigation', { name: 'Điều hướng tài khoản' });
+  await trigger.hover();
+  await expect(menu).toBeVisible();
+  await trigger.click();
+  await menu.hover();
+  await expect(menu.getByRole('link')).toHaveCount(2);
+  await expect(menu.getByRole('button')).toHaveCount(1);
+  await page.screenshot({ path: screenshotPath('account-dropdown-1440.png') });
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await expect(menu).toBeHidden();
+  await trigger.press('Space');
+  await page.keyboard.press('Tab');
+  await expect(
+    menu.getByRole('link', { name: 'Tài khoản', exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(menu).toBeHidden();
+  await trigger.click();
+  await page.getByRole('heading', { level: 1 }).click();
+  await expect(menu).toBeHidden();
+  const phone = await browser.newContext({
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+    storageState: await page.context().storageState(),
+  });
+  try {
+    const mobile = await phone.newPage();
+    await harness.route(mobile);
+    await mobile.goto('/account');
+    const tapAccount = mobile.getByRole('button', {
+      name: user.name,
+      exact: true,
+    });
+    const links = mobile.getByRole('navigation', {
+      name: 'Điều hướng tài khoản',
+    });
+    await tapAccount.tap();
+    await links.getByRole('link', { name: 'Công thức của tôi' }).tap();
+    await expect(mobile).toHaveURL(/\/my\/recipes$/);
+    const workspace = mobile.getByRole('navigation', {
+      name: 'Không gian nấu ăn',
+    });
+    await workspace.getByRole('button').tap();
+    await workspace.getByRole('link', { name: 'Thực đơn tuần' }).tap();
+    await expect(
+      mobile.getByRole('heading', { name: 'Thực đơn tuần', level: 1 }),
+    ).toBeVisible();
+    await tapAccount.tap();
+    await links.getByRole('button', { name: 'Đăng xuất' }).tap();
+    await expect(mobile).toHaveURL(/\/$/);
+    await expect(
+      mobile.getByRole('link', { name: 'Đăng nhập', exact: true }).first(),
+    ).toBeVisible();
+  } finally {
+    await phone.close();
+  }
+});

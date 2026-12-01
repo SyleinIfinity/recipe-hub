@@ -1,7 +1,11 @@
 import { createElement as h, useEffect, useRef, useState } from 'react';
 import { navigationRoutes } from '../../app/registry.js';
 import { Link } from '../../app/router.js';
-import { NotificationBell } from '../../features/community/network.js';
+import {
+  NotificationBell,
+  UnreadCount,
+  useUnreadCount,
+} from '../../features/community/network.js';
 import { KitchenScene } from './KitchenScene.js';
 import { useRead } from '../../services/api.js';
 import { Icon, IconButton } from '../ui/primitives.js';
@@ -113,17 +117,143 @@ export function MobileDrawer({
       ),
   );
 }
-function AccountDisplay({ auth }) {
-  const name = auth.status === 'ready' && auth.body?.data?.displayName;
+function AccountDisplay({ auth, logout, logoutPending }) {
+  const [open, setOpen] = useState(false);
+  const pinned = useRef(false);
+  const group = useRef(null);
+  const trigger = useRef(null);
+  const id = 'account-navigation';
+  function close() {
+    pinned.current = false;
+    setOpen(false);
+  }
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event) => {
+      if (!group.current?.contains(event.target)) close();
+    };
+    const escape = (event) => {
+      if (event.key !== 'Escape') return;
+      close();
+      trigger.current?.focus();
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+  if (auth.status !== 'ready')
+    return h(
+      Link,
+      { href: '/auth/login', className: 'account-entry' },
+      h(Icon, { name: 'user', size: 18 }),
+      h('span', null, 'Đăng nhập'),
+    );
+  const name = auth.body.data.displayName;
   return h(
-    Link,
+    'div',
     {
-      href: name ? '/account' : '/auth/login',
-      className: 'account-entry',
-      'aria-label': name ? 'Tài khoản của tôi' : 'Đăng nhập',
+      ref: group,
+      className: 'account-disclosure',
+      onPointerEnter(event) {
+        if (
+          event.pointerType === 'mouse' &&
+          window.matchMedia?.('(hover: hover)').matches
+        )
+          setOpen(true);
+      },
+      onPointerLeave() {
+        if (
+          !pinned.current &&
+          !group.current?.querySelector('nav')?.contains(document.activeElement)
+        )
+          close();
+      },
+      onBlur(event) {
+        if (!event.currentTarget.contains(event.relatedTarget)) close();
+      },
     },
-    h(Icon, { name: 'user', size: 18 }),
-    h('span', null, name || 'Đăng nhập'),
+    h(
+      'button',
+      {
+        type: 'button',
+        ref: trigger,
+        className: 'account-entry',
+        'aria-expanded': open,
+        'aria-controls': id,
+        onClick() {
+          if (pinned.current) close();
+          else {
+            pinned.current = true;
+            setOpen(true);
+          }
+        },
+      },
+      h(Icon, { name: 'user', size: 18 }),
+      h('span', null, name),
+      h(
+        'span',
+        { className: 'disclosure-chevron', 'aria-hidden': true },
+        h(Icon, { name: 'arrow', size: 14 }),
+      ),
+    ),
+    h(
+      'nav',
+      {
+        id,
+        hidden: !open,
+        'aria-label': 'Điều hướng tài khoản',
+        className: 'account-popover',
+      },
+      h(
+        Link,
+        { href: '/account', onClick: close },
+        h(Icon, { name: 'user', size: 18 }),
+        'Tài khoản',
+      ),
+      h(
+        Link,
+        { href: '/my/recipes', onClick: close },
+        h(Icon, { name: 'book', size: 18 }),
+        'Công thức của tôi',
+      ),
+      h(
+        'button',
+        { type: 'button', disabled: logoutPending, onClick: logout },
+        h(Icon, { name: 'logout', size: 18 }),
+        logoutPending ? 'Đang đăng xuất…' : 'Đăng xuất',
+      ),
+    ),
+  );
+}
+export function AdminLoginShell({ children }) {
+  return h(
+    'div',
+    { className: 'admin-auth-shell' },
+    h('a', { className: 'skip-link', href: '#main' }, 'Đến biểu mẫu'),
+    h(
+      'header',
+      { className: 'auth-header' },
+      h(Brand),
+      h(
+        Link,
+        { href: '/', className: 'back-link' },
+        h(Icon, { name: 'back', size: 17 }),
+        'Quay về Recipe Hub',
+      ),
+    ),
+    h(
+      'main',
+      { id: 'main', tabIndex: -1, className: 'admin-auth-main' },
+      h(
+        'div',
+        { className: 'admin-auth-card' },
+        h(Icon, { name: 'lock', size: 28 }),
+        children,
+      ),
+    ),
   );
 }
 export function AuthShell({ children }) {
@@ -150,11 +280,20 @@ export function AuthShell({ children }) {
     ),
   );
 }
-export function KitchenShell({ children, pathname, auth, sessionRevision }) {
+export function KitchenShell({
+  children,
+  pathname,
+  locationKey,
+  auth,
+  sessionRevision,
+  logout,
+  logoutPending,
+}) {
   const [open, setOpen] = useState(false);
   const trigger = useRef(null);
   const close = useRef(() => setOpen(false)).current;
   const health = useRead(import.meta.env.DEV ? '/health' : null);
+  const unread = useUnreadCount(auth.status === 'ready', sessionRevision);
   return h(
     'div',
     { className: 'kitchen-shell' },
@@ -180,23 +319,14 @@ export function KitchenShell({ children, pathname, auth, sessionRevision }) {
           { className: 'header-end' },
           auth.status === 'ready' &&
             h(NotificationBell, {
-              key: sessionRevision,
-              revision: sessionRevision,
+              count: unread,
             }),
-          auth.status === 'ready' &&
-            h(
-              Link,
-              {
-                href: '/my/recipes',
-                className: 'draft-entry',
-                'aria-current': pathname.startsWith('/my/recipes')
-                  ? 'page'
-                  : undefined,
-              },
-              h(Icon, { name: 'book', size: 18 }),
-              'Công thức của tôi',
-            ),
-          h(AccountDisplay, { auth }),
+          h(AccountDisplay, {
+            key: locationKey + sessionRevision,
+            auth,
+            logout,
+            logoutPending,
+          }),
         ),
         import.meta.env.DEV &&
           h(
@@ -220,7 +350,7 @@ export function KitchenShell({ children, pathname, auth, sessionRevision }) {
     h(
       'main',
       { id: 'main', tabIndex: -1, className: 'main-content' },
-      children,
+      h(UnreadCount.Provider, { value: unread }, children),
     ),
   );
 }

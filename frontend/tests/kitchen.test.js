@@ -1,6 +1,7 @@
 import { createElement as h } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
+  act,
   render,
   screen,
   fireEvent,
@@ -195,6 +196,68 @@ function mockAPI(overrides = {}) {
     }),
   );
 }
+it('removing ingredient chips keeps the newest results when an older search finishes last', async () => {
+  const [flour, turmeric, potato] = ['a', 'b', 'c'].map((letter) =>
+    letter.repeat(24),
+  );
+  const query = new URLSearchParams({
+    ingredientIds: [flour, turmeric, potato].join(','),
+    ingredientMatch: 'any',
+    difficulty: 'easy',
+    page: '2',
+  });
+  const names = [
+    { id: flour, name: 'Bột mì' },
+    { id: turmeric, name: 'Bột nghệ' },
+    { id: potato, name: 'Bột khoai tây' },
+  ];
+  let finishEarlier;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url) => {
+      const { pathname, searchParams } = new URL(url, window.location.origin);
+      if (pathname.endsWith('/auth/me')) return response(null, 401);
+      if (pathname.endsWith('/ingredients')) return response(names);
+      if (pathname.endsWith('/recipes')) {
+        const ids = searchParams.get('ingredientIds');
+        if (ids === [turmeric, potato].join(','))
+          return new Promise((resolve) => {
+            finishEarlier = resolve;
+          });
+        return response([
+          { ...card, title: ids === potato ? 'Món khoai tây' : 'Món ban đầu' },
+        ]);
+      }
+      return response([]);
+    }),
+  );
+  window.history.replaceState({}, '', '/recipes?' + query);
+  render(h(App));
+  fireEvent.click(await screen.findByRole('button', { name: 'Bỏ Bột mì' }));
+  await waitFor(() => expect(finishEarlier).toBeTypeOf('function'));
+  fireEvent.click(screen.getByRole('button', { name: 'Bỏ Bột nghệ' }));
+  await screen.findByRole('link', { name: 'Món khoai tây' });
+  const current = new URLSearchParams(window.location.search);
+  expect(Object.fromEntries(current)).toEqual({
+    ingredientIds: potato,
+    ingredientMatch: 'any',
+    difficulty: 'easy',
+  });
+  await act(async () => {
+    finishEarlier(response([{ ...card, title: 'Kết quả cũ' }]));
+  });
+  expect(screen.queryByText('Kết quả cũ')).toBeNull();
+  expect(screen.getByRole('link', { name: 'Món khoai tây' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Bỏ Bột khoai tây' }));
+  expect(
+    new URLSearchParams(window.location.search).has('ingredientMatch'),
+  ).toBe(false);
+  expect(new URLSearchParams(window.location.search).has('ingredientIds')).toBe(
+    false,
+  );
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Bột nghệ' }));
+  expect(screen.getByLabelText('Cách khớp').value).toBe('all');
+});
 it('Home shows real public data and guest state; search writes URL', async () => {
   mockAPI();
   render(h(App));

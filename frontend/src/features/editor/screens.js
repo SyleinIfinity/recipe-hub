@@ -2,7 +2,8 @@ import { ConflictReview } from './comparison.js';
 import { RecipePreview } from './preview.js';
 import { MediaPicker } from '../media/MediaPicker.js';
 import { createElement as h, useEffect, useRef, useState } from 'react';
-import { Link, navigate, guardNavigation } from '../../app/router.js';
+import { Link, navigate } from '../../app/router.js';
+import { useLeaveWarning } from '../../app/leave-warning.js';
 import {
   requestApi,
   getCsrfToken,
@@ -59,39 +60,6 @@ export function EditorScreen({ recipeId, session }) {
     });
   }
   return h(RecipeEditor, { key: recipeId, initial: recipe, session });
-}
-function useLeaveWarning(dirtyRef) {
-  useEffect(() => {
-    const check = () =>
-      !dirtyRef.current ||
-      window.confirm(
-        'Có thay đổi chưa lưu hoặc kết quả chưa xác định. Rời trang và bỏ dữ liệu cục bộ?',
-      );
-    const unregister = guardNavigation(check);
-    const before = (e) => {
-      if (dirtyRef.current) {
-        e.preventDefault();
-        e.returnValue = '';
-      }
-    };
-    const external = (e) => {
-      const a = e.target.closest?.('a');
-      if (
-        a &&
-        (a.target ||
-          new URL(a.href, location.href).origin !== location.origin) &&
-        !check()
-      )
-        e.preventDefault();
-    };
-    window.addEventListener('beforeunload', before);
-    document.addEventListener('click', external, true);
-    return () => {
-      unregister();
-      window.removeEventListener('beforeunload', before);
-      document.removeEventListener('click', external, true);
-    };
-  }, [dirtyRef]);
 }
 function RecipeEditor({ initial, session }) {
   const [server, setServer] = useState(initial || null),

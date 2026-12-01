@@ -2,6 +2,7 @@ import { createElement as h, useEffect, useState } from 'react';
 import { Link } from '../../app/router.js';
 
 const icons = {
+  basket: 'm4 10 2 10h12l2-10M2 10h20M7 10l4-7m6 7-4-7m-3 12v2m4-2v2',
   heart:
     'M20.8 4.7a5.4 5.4 0 0 0-7.6 0L12 5.9l-1.2-1.2a5.4 5.4 0 0 0-7.6 7.6l8.8 8.4 8.8-8.4a5.4 5.4 0 0 0 0-7.6Z',
   comment: 'M21 11.5a8.5 8.5 0 0 1-8.5 8.5H9l-6 2 1.7-5A8.5 8.5 0 1 1 21 11.5Z',

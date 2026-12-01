@@ -2013,7 +2013,7 @@ paths:
               - any
               - all
           description:
-            Default any when ingredientIds is present. Requires ingredientIds. all requires every
+            Default all when ingredientIds is present. Requires ingredientIds. all requires every
             distinct ID on the same recipe.
       responses:
         '200':
@@ -6927,6 +6927,12 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          description: Filter by current status before counting and pagination. Omit for all statuses.
+          schema:
+            type: string
+            enum: [active, archived]
       responses:
         '200':
           description: Page through active and archived shopping lists
@@ -8038,6 +8044,12 @@ components:
             - archived
         version:
           type: integer
+        itemCount:
+          type: integer
+          minimum: 0
+        purchasedCount:
+          type: integer
+          minimum: 0
         createdAt:
           type: string
           format: date-time
@@ -8049,6 +8061,8 @@ components:
         - status
         - version
         - createdAt
+        - itemCount
+        - purchasedCount
     ShoppingDetail:
       type: object
       additionalProperties: false
@@ -8220,7 +8234,17 @@ components:
         createdAt:
           type: string
           format: date-time
+        recipeCount:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Ordered memberships for the owner, visible recipes for public readers.
+        coverImageUrl:
+          type: [string, 'null']
+          description: Authorized gateway path of the first visible recipe with a cover.
       required:
+        - recipeCount
+        - coverImageUrl
         - collectionId
         - ownerId
         - name
