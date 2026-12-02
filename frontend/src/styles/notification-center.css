@@ -1,0 +1,93 @@
+.notification-center {
+  width: min(calc(100% - 2rem), 60rem);
+  margin: clamp(1.5rem, 4vw, 4rem) auto;
+  overflow-wrap: anywhere;
+}
+.inbox-toolbar,
+.inbox-toolbar nav,
+.inbox-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+}
+.inbox-toolbar {
+  justify-content: space-between;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--rh-color-border-subtle);
+  margin-bottom: 1rem;
+}
+.inbox-toolbar a {
+  min-height: 44px;
+  padding: 0.55rem 0.9rem;
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  text-decoration: none;
+}
+.inbox-toolbar a[aria-current] {
+  font-weight: 700;
+  background: var(--rh-color-sage-tint);
+  color: var(--rh-color-sage);
+  border-radius: var(--rh-radius-control);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.inbox-toolbar a span {
+  font-variant-numeric: tabular-nums;
+}
+.inbox-toolbar button {
+  cursor: pointer;
+  background: none;
+  border: 0;
+  min-height: 44px;
+  font: inherit;
+  color: var(--rh-color-link);
+  text-decoration: underline;
+}
+.inbox-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.inbox-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.25rem 0.75rem;
+  border-bottom: 1px solid var(--rh-color-border-subtle);
+}
+.inbox-icon {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: var(--rh-color-surface-secondary);
+  color: var(--rh-color-text-secondary);
+}
+.is-unread .inbox-icon {
+  background: var(--rh-color-sage-tint);
+  color: var(--rh-color-sage);
+}
+.inbox-detail p {
+  margin: 0 0 0.4rem;
+}
+.is-unread .inbox-detail p {
+  font-weight: 700;
+}
+.inbox-meta {
+  font-size: var(--rh-font-size-small);
+  color: var(--rh-color-text-secondary);
+}
+@media (max-width: 620px) {
+  .inbox-list li {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+  .inbox-list li > button {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
