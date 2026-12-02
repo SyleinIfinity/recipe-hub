@@ -61,3 +61,34 @@ export function validMediaRoot(config) {
       ))
   );
 }
+
+export const mediaFolders = Object.freeze({
+  avatar: 'avatars',
+  recipe_cover: 'recipes/covers',
+  recipe_step: 'recipes/steps',
+});
+export function uploadRoot(config) {
+  const root = config.CLOUDINARY_ASSET_FOLDER;
+  if (
+    config.MEDIA_PROVIDER === 'cloudinary' &&
+    root === 'recipe-hub' &&
+    ['test', 'development', 'production'].includes(config.NODE_ENV)
+  )
+    return root + '/' + config.NODE_ENV;
+  return root;
+}
+export function scopedCleanup(config) {
+  if (config.MEDIA_PROVIDER !== 'cloudinary')
+    return config.NODE_ENV !== 'production';
+  return (
+    validMediaRoot(config) &&
+    config.IMAGE_DELIVERY_POLICY === 'authenticated' &&
+    config.CLOUDINARY_FOLDER_MODE === 'dynamic' &&
+    ['test', 'development', 'production'].includes(config.NODE_ENV)
+  );
+}
+export function cleanupFolders(config) {
+  return Object.values(mediaFolders).map(
+    (folder) => uploadRoot(config) + '/' + folder,
+  );
+}

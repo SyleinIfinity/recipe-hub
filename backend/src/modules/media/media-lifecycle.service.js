@@ -1,3 +1,4 @@
+import { scopedCleanup, cleanupFolders } from '../../config/cloudinary.js';
 import { randomUUID } from 'node:crypto';
 import { AppError } from '../../shared/errors.js';
 import {
@@ -405,7 +406,9 @@ export function createMediaLifecycle({
       if (asset.status === 'deleted') return asset;
       if (
         config.MEDIA_CLEANUP_ENABLED === false ||
-        config.NODE_ENV === 'production'
+        !scopedCleanup(config) ||
+        (config.MEDIA_PROVIDER === 'cloudinary' &&
+          !cleanupFolders(config).includes(asset.assetFolder))
       )
         fail(503, 'MEDIA_CLEANUP_DISABLED', 'Deletion worker is not enabled');
       await inUse(asset);

@@ -1,4 +1,5 @@
 import { mountDocs } from './openapi/docs.js';
+import { requireOriginProxy } from './middleware/origin-proxy.js';
 import express from 'express';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
@@ -18,6 +19,9 @@ export function createApp({
   app.disable('x-powered-by');
   app.use(requestContext(logger));
   app.use(helmet());
+  app.set('trust proxy', false);
+  if (config.ORIGIN_PROXY_SECRET)
+    app.use('/api', requireOriginProxy(config.ORIGIN_PROXY_SECRET));
   app.use(express.json({ limit: '100kb' }));
   app.get('/health/live', (_req, res) =>
     res.json({ success: true, data: { status: 'alive' } }),

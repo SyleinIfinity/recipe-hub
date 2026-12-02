@@ -59,7 +59,13 @@ export function createStorage(config, provider, transport) {
         transport.inspect(reference, signal),
       );
       if (raw?.outcome === 'absent') return { outcome: 'absent' };
-      if (!raw?.metadata) return { outcome: 'unknown' };
+      if (
+        !raw?.metadata ||
+        (provider === 'cloudinary' &&
+          config.CLOUDINARY_FOLDER_MODE === 'dynamic' &&
+          raw.metadata.asset_folder !== assetFolder)
+      )
+        return { outcome: 'unknown' };
       return {
         outcome: 'found',
         asset: normalizeUpload(

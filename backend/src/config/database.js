@@ -12,6 +12,9 @@ export function createDatabase(config) {
         socketTimeoutMS: config.DB_TIMEOUT_MS,
         heartbeatFrequencyMS: 1000,
         maxPoolSize: 10,
+        autoCreate: config.NODE_ENV !== 'production',
+        minPoolSize: 0,
+        maxIdleTimeMS: 60000,
         autoIndex: config.NODE_ENV !== 'production',
       });
     },

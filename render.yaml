@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+services:
+  - type: web
+    name: recipe-hub-api
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    autoDeployTrigger: checksPass
+    buildCommand: npx --yes npm@12.2.3 ci
+    startCommand: npm run start -w backend
+    healthCheckPath: /health/ready
+    envVars:
+      - { key: NODE_VERSION, value: '26.13.1' }
+      - { key: NODE_ENV, value: production }
+      - { key: HOST, value: 0.0.0.0 }
+      - { key: NODE_OPTIONS, value: '--max-old-space-size=256' }
+      - { key: UV_THREADPOOL_SIZE, value: '1' }
+      - { key: MALLOC_ARENA_MAX, value: '2' }
+      - { key: DB_NAME, value: recipe-hub }
+      - { key: DB_TIMEOUT_MS, value: '10000' }
+      - { key: MONGODB_URI, sync: false }
+      - { key: APP_PUBLIC_URL, sync: false }
+      - { key: APP_ORIGINS, sync: false }
+      - { key: ORIGIN_PROXY_SECRET, sync: false }
+      - { key: CSRF_SECRET, generateValue: true }
+      - { key: COOKIE_SECURE, value: 'true' }
+      - { key: APP_DOCS_ENABLED, value: 'false' }
+      - { key: MEDIA_PROVIDER, value: cloudinary }
+      - { key: CLOUDINARY_CLOUD_NAME, sync: false }
+      - { key: CLOUDINARY_API_KEY, sync: false }
+      - { key: CLOUDINARY_API_SECRET, sync: false }
+      - { key: CLOUDINARY_FOLDER_MODE, value: dynamic }
+      - { key: CLOUDINARY_ASSET_FOLDER, value: recipe-hub }
+      - { key: IMAGE_DELIVERY_POLICY, value: authenticated }
+      - { key: MEDIA_CLEANUP_ENABLED, value: 'true' }
+      - { key: MEDIA_CLEANUP_BATCH_SIZE, value: '5' }
+      - { key: MEDIA_CLEANUP_INTERVAL_MS, value: '60000' }
+      - { key: EMAIL_ENABLED, value: 'true' }
+      - { key: EMAIL_PROVIDER, value: resend }
+      - { key: EMAIL_FROM, value: noreply@notify.liems.io.vn }
+      - { key: EMAIL_FROM_NAME, value: Recipe Hub }
+      - { key: EMAIL_REPLY_TO, value: admin@liems.io.vn }
+      - { key: EMAIL_ADMIN_FROM, value: admin@liems.io.vn }
+      - { key: EMAIL_ADMIN_FROM_NAME, value: Recipe Hub Support }
+      - { key: EMAIL_SUPPORT_ADDRESS, value: admin@liems.io.vn }
+      - { key: RESEND_API_KEY, sync: false }
+      - { key: RESEND_ADMIN_API_KEY, sync: false }

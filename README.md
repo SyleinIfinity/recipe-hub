@@ -43,3 +43,5 @@ npm run test:e2e
 - [Roadmap và giới hạn hiện tại](docs/ROADMAP.md) · [Quy tắc Coding Agent](AGENTS.md)
 
 Xem [Roadmap](docs/ROADMAP.md) để tra giới hạn triển khai, bao gồm các chức năng đánh giá và quản trị còn mở.
+
+Hướng dẫn triển khai Render Free và Vercel Hobby gồm cấu hình Atlas, Resend, kiểm tra trước khi mở public và rollback. [Triển khai miễn phí](docs/DEVELOPMENT.md#triển-khai-miễn-phí-lên-render-và-vercel)

@@ -1,0 +1,15 @@
+.git
+.vercel
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+node_modules
+**/node_modules
+**/dist
+test-results
+playwright-report
+tmp
+temp
+dump
+docs/screenshots

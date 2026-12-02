@@ -89,3 +89,9 @@ Working tree của `khanh` sau `60c9de3`. SRS/RTM và source ở mốc này đã
 Thư viện công thức, bộ sưu tập, thực đơn và đi chợ dùng chung điều hướng cá nhân. Các thay đổi đọc dữ liệu dùng schema và index hiện hành. Với yêu cầu tạo chưa rõ kết quả, khóa và payload được giữ trong bộ nhớ của phiên khi chuyển trang. Sau tải lại toàn bộ tab, cần đối chiếu thư viện với dữ liệu máy chủ. [Thiết kế](../DESIGN.md#không-gian-nấu-ăn-cá-nhân) · [Nghiệm thu và giới hạn](TESTING.md) · [Ảnh giao diện](screenshots/README.md)
 
 **Gate F01–F10 ngày 01/12/2026 — VERIFIED_LOCALLY.** 606 unit/component, 446 integration và 45 Firefox E2E pass. Đã kiểm build và parity OpenAPI. Phạm vi zoom, thiết bị, provider và CI được ghi trong [nghiệm thu đợt ổn định](TESTING.md#nghiệm-thu-đợt-ổn-định-ngày-01122026). WO10 toàn dự án vẫn theo các hạng mục staging và production ở checkpoint trước.
+
+## WO11 — Free Cloud Deployment Readiness
+
+**PARTIAL.** Source có Blueprint Render Free/Singapore, Vercel Hobby proxy cùng origin, HTTPS Resend hai sender, production media cleanup tách môi trường và preflight Atlas chỉ đọc. Build Vercel, cold start trong container 512 MiB, DNS/TLS Atlas, đọc ảnh Cloudinary thực và hai yêu cầu gửi Resend đã được kiểm. [Runbook và rollback](DEVELOPMENT.md#triển-khai-miễn-phí-lên-render-và-vercel) · [Phạm vi kiểm thử](TESTING.md#wo11--kiểm-tra-triển-khai-free)
+
+Release gate còn mở. Preflight ngày 02/12 đã kết nối từ máy phát triển và kiểm lại 19 model. Kết quả ghi nhận role `readWriteAnyDatabase`, 10 tài khoản active khớp mật khẩu demo, chưa có admin active và thiếu 6 index ở hai collection session/token. Chủ dữ liệu cần xử lý trước phát hành. Chủ dự án đã xác nhận mục email. Khi có hostname thật, chủ dự án sẽ cấu hình origin trên Render và Vercel. Còn kiểm allowlist Render, cookie/upload/recovery qua hai hostname và CI của SHA được merge vào `main`.

@@ -54,6 +54,7 @@ export function mockCloudinary({ faults = [] } = {}) {
               }
               const result = {
                 asset_id: randomUUID(),
+                asset_folder: options.asset_folder,
                 public_id: publicId,
                 resource_type: 'image',
                 type: options.type,

@@ -1,4 +1,5 @@
 import { storageEnvFields, refineStorageEnv } from './cloudinary.js';
+import { isDeploymentAtlas } from './atlas.js';
 import { z } from 'zod';
 
 const schema = z
@@ -71,6 +72,7 @@ const schema = z
             const url = new URL(origin);
             return (
               ['http:', 'https:'].includes(url.protocol) &&
+              !url.hostname.includes('*') &&
               url.origin === origin
             );
           } catch {
@@ -95,6 +97,36 @@ const schema = z
       .min(1000)
       .max(3600000)
       .default(900000),
+    RENDER: z.enum(['true', 'false']).optional(),
+    ORIGIN_PROXY_SECRET: z
+      .string()
+      .min(32)
+      .max(256)
+      .regex(/^[A-Za-z0-9_-]+$/)
+      .optional(),
+    EMAIL_ENABLED: z
+      .enum(['true', 'false'])
+      .optional()
+      .transform((v) => (v === undefined ? undefined : v === 'true')),
+    EMAIL_PROVIDER: z.enum(['smtp', 'resend']).default('smtp'),
+    EMAIL_REPLY_TO: z.string().email().optional(),
+    EMAIL_ADMIN_FROM: z.string().email().optional(),
+    EMAIL_ADMIN_FROM_NAME: z
+      .string()
+      .trim()
+      .min(1)
+      .max(80)
+      .regex(/^[^<>\r\n"]+$/)
+      .default('Recipe Hub Support'),
+    EMAIL_SUPPORT_ADDRESS: z.string().email().optional(),
+    RESEND_API_KEY: z.string().min(1).optional(),
+    RESEND_ADMIN_API_KEY: z.string().min(1).optional(),
+    RESEND_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(500)
+      .max(10000)
+      .default(4000),
     SMTP_ENABLED: z
       .enum(['true', 'false'])
       .optional()
@@ -155,6 +187,50 @@ const schema = z
   })
   .superRefine((env, ctx) => {
     refineStorageEnv(env, ctx);
+    const emailEnabled =
+      env.EMAIL_ENABLED ?? env.SMTP_ENABLED ?? Boolean(env.SMTP_HOST);
+    if (env.RENDER === 'true') {
+      const required = {
+        NODE_ENV: env.NODE_ENV === 'production',
+        HOST: env.HOST === '0.0.0.0',
+        MONGODB_URI: isDeploymentAtlas(env.MONGODB_URI),
+        ORIGIN_PROXY_SECRET: Boolean(env.ORIGIN_PROXY_SECRET),
+        EMAIL_PROVIDER:
+          env.EMAIL_PROVIDER === 'resend' && env.EMAIL_ENABLED === true,
+        MEDIA_PROVIDER:
+          env.MEDIA_PROVIDER === 'cloudinary' &&
+          env.CLOUDINARY_FOLDER_MODE === 'dynamic' &&
+          env.CLOUDINARY_ASSET_FOLDER === 'recipe-hub' &&
+          env.IMAGE_DELIVERY_POLICY === 'authenticated',
+        APP_ORIGINS:
+          env.APP_ORIGINS.length === 1 &&
+          env.APP_ORIGINS[0] === env.APP_PUBLIC_URL,
+      };
+      for (const [key, valid] of Object.entries(required))
+        if (!valid)
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: 'Invalid Render deployment setting',
+          });
+    }
+    if (
+      emailEnabled &&
+      env.EMAIL_PROVIDER === 'resend' &&
+      (!env.RESEND_API_KEY ||
+        !env.RESEND_ADMIN_API_KEY ||
+        env.RESEND_API_KEY === env.RESEND_ADMIN_API_KEY ||
+        env.EMAIL_FROM !== 'noreply@notify.liems.io.vn' ||
+        env.EMAIL_ADMIN_FROM !== 'admin@liems.io.vn' ||
+        env.EMAIL_REPLY_TO !== 'admin@liems.io.vn' ||
+        env.EMAIL_SUPPORT_ADDRESS !== 'admin@liems.io.vn')
+    )
+      ctx.addIssue({
+        code: 'custom',
+        path: ['EMAIL_PROVIDER'],
+        message: 'Resend requires two configured senders',
+      });
+
     if (env.NODE_ENV === 'production' && env.APP_DOCS_ENABLED)
       ctx.addIssue({
         code: 'custom',
@@ -174,7 +250,8 @@ const schema = z
       });
     }
     if (
-      (env.SMTP_ENABLED ?? Boolean(env.SMTP_HOST)) &&
+      emailEnabled &&
+      env.EMAIL_PROVIDER === 'smtp' &&
       (!env.SMTP_HOST ||
         !env.SMTP_USER ||
         !env.SMTP_PASSWORD ||
@@ -195,7 +272,7 @@ const schema = z
         message: 'HTTPS requires secure cookies',
       });
     if (
-      (env.SMTP_ENABLED ?? Boolean(env.SMTP_HOST)) &&
+      emailEnabled &&
       (!URL.canParse(env.APP_PUBLIC_URL) ||
         !env.APP_ORIGINS.includes(new URL(env.APP_PUBLIC_URL).origin) ||
         (env.NODE_ENV === 'production' &&

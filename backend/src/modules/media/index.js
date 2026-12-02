@@ -77,6 +77,7 @@ export async function createMedia({
       identity.security,
       service.assertEnabled,
       config.MEDIA_UPLOAD_RATE_LIMIT,
+      config.RENDER === 'true' ? 1 : 4,
     ),
   };
 }

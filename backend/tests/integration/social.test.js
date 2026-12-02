@@ -1,3 +1,4 @@
+import { notificationWorker } from '../../src/modules/network/notification-worker.js';
 const fixtureRecipeIds = [];
 const originalHttpsRequest = https.request;
 let networkCalls = 0;
@@ -2401,8 +2402,15 @@ it('resumes first-publication notifications past one fan-out batch and excludes 
       { _id: recipe._id },
       { $set: { notificationDueAt: new Date() } },
     );
+    // A replacement instance starts with only persisted source state after a sleep/restart.
+    const restarted = notificationWorker({
+      ...recipes.social.models,
+      User,
+      Recipe: recipes.Recipe,
+      comments: recipes.social.comments,
+    });
     await Promise.all([
-      worker.runOnce({ limit: 100 }),
+      restarted.runOnce({ limit: 100 }),
       worker.runOnce({ limit: 100 }),
     ]);
     await worker.runOnce({ limit: 100 });

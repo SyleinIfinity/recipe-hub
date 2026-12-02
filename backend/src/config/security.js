@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { doubleCsrf } from 'csrf-csrf';
-import { rateLimit } from 'express-rate-limit';
+import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import { AppError } from '../shared/errors.js';
 export function createSecurity(config) {
   const secure = config.COOKIE_SECURE;
@@ -57,6 +57,8 @@ export function createSecurity(config) {
       return rateLimit({
         windowMs: config.AUTH_RATE_WINDOW_MS,
         limit: max,
+        keyGenerator: (req) =>
+          ipKeyGenerator(req.verifiedClientIp || req.socket.remoteAddress),
         standardHeaders: 'draft-8',
         legacyHeaders: false,
         handler: (_req, _res, next) =>

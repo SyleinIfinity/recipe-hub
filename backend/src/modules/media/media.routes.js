@@ -9,11 +9,12 @@ export function mediaRoutes(
   security,
   assertEnabled = () => {},
   uploadRateLimit = 30,
+  uploadConcurrency = 4,
 ) {
   const router = Router();
   let active = 0;
   const capacity = (req, res, next) => {
-    if (active >= 4)
+    if (active >= uploadConcurrency)
       return next(
         new AppError(
           429,

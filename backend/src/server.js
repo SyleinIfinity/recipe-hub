@@ -1,3 +1,5 @@
+import { requireDeploymentIdentity } from './config/atlas.js';
+import { scopedCleanup } from './config/cloudinary.js';
 import { pathToFileURL } from 'node:url';
 import { createApp } from './app.js';
 import { parseEnv } from './config/env.js';
@@ -25,6 +27,8 @@ export async function startServer(
   let shutdownPromise, notificationTimer, notificationWork;
   try {
     await database.connect();
+    if (config.RENDER === 'true')
+      await requireDeploymentIdentity(database.connection.db);
     const identity = await createIdentity({
       connection: database.connection,
       config,
@@ -89,7 +93,7 @@ export async function startServer(
     config.MEDIA_CLEANUP_ENABLED &&
     ['fake', 'cloudinary'].includes(config.MEDIA_PROVIDER) &&
     config.IMAGE_DELIVERY_POLICY === 'authenticated' &&
-    config.NODE_ENV !== 'production'
+    scopedCleanup(config)
   ) {
     cleanupTimer = setInterval(() => {
       media.cleanup

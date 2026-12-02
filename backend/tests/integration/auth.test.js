@@ -1123,3 +1123,98 @@ it('leaves an interrupted status intent recoverable without overriding a newer d
   expect(audit.outcome).toBe('conflict');
   expect((await User.findById(target.id)).statusVersion).toBe(1);
 });
+
+it('WO11 secure frontend-origin sessions enforce CSRF, RBAC and revocation through the origin guard', async () => {
+  const origin = 'https://kitchen.example.test';
+  const settings = {
+    ...config,
+    APP_ORIGINS: [origin],
+    APP_PUBLIC_URL: origin,
+    COOKIE_SECURE: true,
+    ORIGIN_PROXY_SECRET: randomUUID(),
+  };
+  const scopedIdentity = await createIdentity({
+    config: settings,
+    connection: database.connection,
+    logger: createLogger('silent'),
+    emailProvider,
+  });
+  const server = request(
+    createApp({
+      config: settings,
+      identity: scopedIdentity,
+      logger: createLogger('silent'),
+    }),
+  );
+  const headers = {
+    'x-recipe-proxy': settings.ORIGIN_PROXY_SECRET,
+    'x-recipe-client-ip': '192.0.2.1',
+    origin: origin,
+  };
+  const credentials = input();
+  const jar = new Map();
+  function cookies() {
+    return [...jar.entries()].map(([k, v]) => k + '=' + v).join('; ');
+  }
+  function remember(response) {
+    for (const cookie of response.headers['set-cookie'] || []) {
+      const [name, value] = cookie.split(';')[0].split('=');
+      expect(name).toMatch(/^__Host-/);
+      expect(cookie).toMatch(/HttpOnly/);
+      expect(cookie).toMatch(/Secure/);
+      expect(cookie).not.toContain('Domain=');
+      if (value) jar.set(name, value);
+      else jar.delete(name);
+    }
+  }
+  async function csrf() {
+    const res = await server
+      .get('/api/v1/auth/csrf')
+      .set(headers)
+      .set('Cookie', cookies())
+      .expect(200);
+    remember(res);
+    return res.body.data.csrfToken;
+  }
+  async function writeProtected(path, body) {
+    const token = await csrf();
+    const res = await server
+      .post('/api/v1/auth/' + path)
+      .set(headers)
+      .set('Cookie', cookies())
+      .set('X-CSRF-Token', token)
+      .send(body);
+    remember(res);
+    return res;
+  }
+  expect((await writeProtected('register', credentials)).status).toBe(201);
+  expect(
+    (await writeProtected('login', { email: credentials.email, password }))
+      .status,
+  ).toBe(200);
+  const old = cookies();
+  await server
+    .get('/api/v1/auth/me')
+    .set(headers)
+    .set('Cookie', old)
+    .expect(200);
+  await server
+    .get('/api/v1/admin/users')
+    .set(headers)
+    .set('Cookie', old)
+    .expect(403);
+  const token = await csrf();
+  await server
+    .post('/api/v1/auth/logout')
+    .set(headers)
+    .set('Origin', 'https://other.example.test')
+    .set('Cookie', cookies())
+    .set('X-CSRF-Token', token)
+    .expect(403);
+  expect((await writeProtected('logout', {})).status).toBe(204);
+  await server
+    .get('/api/v1/auth/me')
+    .set(headers)
+    .set('Cookie', old)
+    .expect(401);
+});

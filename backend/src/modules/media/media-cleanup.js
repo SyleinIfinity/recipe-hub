@@ -1,3 +1,4 @@
+import { scopedCleanup, cleanupFolders } from '../../config/cloudinary.js';
 import { randomUUID } from 'node:crypto';
 export const retryDelay = (attempt, base = 1000) =>
   Math.min(3600000, base * 2 ** Math.min(20, Math.max(0, attempt - 1)));
@@ -166,13 +167,17 @@ export function createMediaCleanup({
   }
   async function batch({ dryRun = false, limit = batchSize } = {}) {
     service.assertEnabled();
-    if (config.NODE_ENV === 'production')
-      throw new Error('Production media worker disabled');
+    if (!scopedCleanup(config))
+      throw new Error('Unscoped media worker disabled');
     if (!Number.isInteger(limit) || limit < 1 || limit > 100)
       throw new Error('Invalid batch limit');
     const date = now();
     const query = {
       provider: config.MEDIA_PROVIDER,
+      ...(config.MEDIA_PROVIDER === 'cloudinary' && {
+        assetFolder: { $in: cleanupFolders(config) },
+        'cloudinary.deliveryType': 'authenticated',
+      }),
       $and: [
         { $or: [{ leaseUntil: null }, { leaseUntil: { $lte: date } }] },
         { $or: [{ nextAttemptAt: null }, { nextAttemptAt: { $lte: date } }] },

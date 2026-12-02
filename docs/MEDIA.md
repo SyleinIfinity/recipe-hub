@@ -17,7 +17,7 @@ Recipe publish/unpublish đổi quyền qua gateway. Cả draft và published v�
 - Registry theo dõi `pending_upload → temporary → attached` và `pending_delete → deleted` hoặc `delete_failed`. Temporary chưa Save sẽ hết hạn. Tháo attachment cũ áp grace mặc định 30 ngày. Khi chủ sở hữu xóa nháp, hệ thống giữ ảnh để hỗ trợ khôi phục trong hạn. Xóa mềm qua quyết định quản trị tháo ảnh bìa và ảnh từng bước cùng lần CAS đánh dấu xóa. Worker phát hiện asset attached mất reference, kiểm tra cả User và Recipe rồi áp grace. Thao tác admin không gọi provider trực tiếp.
 - Có 20 quota slot mỗi owner. Chỉ trả slot khi provider rejection hoặc deletion được xác nhận. DELETE media kiểm reference User/Recipe, gồm món xóa mềm. `202` xác nhận nhận yêu cầu xử lý. Trạng thái `deleted` xác nhận đã dọn.
 - Worker dùng lease, retry hữu hạn, canonical check, intent và fence. Outcome chưa rõ giữ metadata và slot để đối soát. Fake Map giữa các process không phải bằng chứng ảnh biến mất.
-- Scheduler có thể chạy với fake hoặc Cloudinary authenticated ở non-production khi bật `MEDIA_CLEANUP_ENABLED`. CLI có dry-run mặc định và chặn live/production. [Server wiring](../backend/src/server.js) · [Cleanup worker](../backend/src/modules/media/media-cleanup.js) · [CLI](../backend/scripts/media-cleanup.js)
+- Khi bật `MEDIA_CLEANUP_ENABLED`, scheduler có thể dùng Cloudinary authenticated ở production. CLI cleanup thủ công tiếp tục giới hạn ở fake/local. [Server wiring](../backend/src/server.js) · [Cleanup worker](../backend/src/modules/media/media-cleanup.js) · [CLI](../backend/scripts/media-cleanup.js)
 
 ## Phạm vi kiểm chứng
 
@@ -28,3 +28,9 @@ Recipe publish/unpublish đổi quyền qua gateway. Cả draft và published v�
 | BE-FE-RH-P1.1 | Một luồng Firefox kiểm soát qua Express, MongoDB test và Cloudinary thật xác nhận cover/step/avatar, replace/remove, quyền và browser bytes. Năm asset synthetic được xác nhận cleanup. E2E mặc định dùng stub. |
 
 Xem [bằng chứng theo commit](archive/README.md#media-live-và-ui-nghiệm-thu). Production traffic, SLA, file lớn, lỗi mạng live, migration asset cũ và production cleanup còn ngoài phạm vi đã xác minh. Ảnh fallback hoặc một lần upload thành công chỉ chứng minh đúng bước tương ứng.
+
+## Quyền xóa sau khi chuyển dữ liệu lên Atlas
+
+Giữ root cấu hình `recipe-hub`. Upload Cloudinary mới đi vào `recipe-hub/production`, `recipe-hub/development`, `recipe-hub/test` hoặc namespace riêng của test live. Bên dưới mỗi thư mục là `avatars`, `recipes/covers` và `recipes/steps`. Asset đã import giữ nguyên ID, public ID, version và đường gateway. Không di chuyển hoặc upload lại khi phát hành.
+
+Worker chỉ lấy và khóa bản ghi trong các thư mục chính xác của môi trường đang chạy. Trước destroy, worker kiểm tra lease, tham chiếu Recipe/User, loại authenticated, identity và thư mục **do Cloudinary trả về**. Thiếu metadata hoặc sai thư mục khiến worker hoãn xử lý. Asset chung cũ ở `recipe-hub/avatars` hoặc `recipe-hub/recipes/…` được giữ lại để đối chiếu các database riêng. Không chạy worker development phiên bản cũ trên registry được chia sẻ với Atlas. Trước khi khôi phục bản backend cũ, tắt cleanup. [Worker](../backend/src/modules/media/media-cleanup.js) · [Kiểm tra provider](../backend/src/integrations/image-storage/storage.js)

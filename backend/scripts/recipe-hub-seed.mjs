@@ -229,7 +229,7 @@ import { createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const NAMESPACE = 'recipe-hub-demo-2026-v1';
-const PASSWORD = 'RecipeHubDemo!2026'; // local demo only; RH_SEED_PASSWORD overrides it
+export const publicDemoPassword = 'RecipeHubDemo!2026';
 const USERS = [
   [
     'Nguyễn Minh Anh',
@@ -628,7 +628,7 @@ function printSummary() {
     `Verified catalogue IDs: ${DATA.rows.filter((r) => r.sourceId !== 'name').length}; exact-name lookups at runtime: ${DATA.rows.filter((r) => r.sourceId === 'name').length}`,
   );
 }
-const args = process.argv.slice(2);
+const args = import.meta.main ? process.argv.slice(2) : [];
 const allowed = new Set([
   '--check',
   '--status',
@@ -827,7 +827,7 @@ async function apply() {
       config.CLOUDINARY_ASSET_FOLDER === 'recipe-hub',
     'Expected backend authenticated Cloudinary (dynamic folder mode)',
   );
-  const password = process.env.RH_SEED_PASSWORD || PASSWORD;
+  const password = process.env.RH_SEED_PASSWORD || publicDemoPassword;
   assert(
     password.length >= 12 &&
       password.length <= 128 &&
@@ -1140,29 +1140,31 @@ async function apply() {
   }
 }
 
-try {
-  if (args.includes('--help'))
-    console.log(
-      'Modes: --check (offline, default); --status (read-only local MongoDB on port 27019); --validate (backend Zod); --check-sources [--verify-images] [--limit=N] (read-only network); --apply [--limit=N] [--verify-images] (write local DB and Cloudinary). Run --apply only in development.',
-    );
-  else if (args.includes('--apply')) {
-    printSummary();
-    await apply();
-  } else if (args.includes('--status')) {
-    await showLocalStatus();
-  } else if (args.includes('--validate')) {
-    printSummary();
-    await validateUsingBackend();
-  } else if (args.includes('--check-sources')) {
-    printSummary();
-    await checkSources();
-  } else {
-    printSummary();
-    console.log(
-      'Offline dataset checks passed. No DB or network operation was executed.',
-    );
+if (import.meta.main) {
+  try {
+    if (args.includes('--help'))
+      console.log(
+        'Modes: --check (offline, default); --status (read-only local MongoDB on port 27019); --validate (backend Zod); --check-sources [--verify-images] [--limit=N] (read-only network); --apply [--limit=N] [--verify-images] (write local DB and Cloudinary). Run --apply only in development.',
+      );
+    else if (args.includes('--apply')) {
+      printSummary();
+      await apply();
+    } else if (args.includes('--status')) {
+      await showLocalStatus();
+    } else if (args.includes('--validate')) {
+      printSummary();
+      await validateUsingBackend();
+    } else if (args.includes('--check-sources')) {
+      printSummary();
+      await checkSources();
+    } else {
+      printSummary();
+      console.log(
+        'Offline dataset checks passed. No DB or network operation was executed.',
+      );
+    }
+  } catch (e) {
+    console.error(`Seed stopped: ${e.code ?? ''} ${e.message}`);
+    process.exitCode = 1;
   }
-} catch (e) {
-  console.error(`Seed stopped: ${e.code ?? ''} ${e.message}`);
-  process.exitCode = 1;
 }

@@ -1,13 +1,9 @@
+import { mediaFolders as folders } from '../../config/cloudinary.js';
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { z } from 'zod';
 import { StorageError } from './storage.error.js';
 export const newImageId = () => randomUUID();
-const folders = Object.freeze({
-  avatar: 'avatars',
-  recipe_cover: 'recipes/covers',
-  recipe_step: 'recipes/steps',
-});
 const uploadSchema = z.strictObject({
   source: z.custom(
     (value) =>

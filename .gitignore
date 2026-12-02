@@ -25,3 +25,5 @@ dump/
 *.archive
 
 .impeccable
+.vercel/
+!backend/.env.production.example

@@ -1,4 +1,8 @@
-import { validMediaRoot } from '../../config/cloudinary.js';
+import {
+  validMediaRoot,
+  mediaFolders,
+  uploadRoot,
+} from '../../config/cloudinary.js';
 import { z } from 'zod';
 import { AppError } from '../../shared/errors.js';
 import {
@@ -6,11 +10,6 @@ import {
   StorageError,
 } from '../../integrations/image-storage/index.js';
 import { keySchema, validateImage } from './media.validation.js';
-const folder = {
-  avatar: 'avatars',
-  recipe_cover: 'recipes/covers',
-  recipe_step: 'recipes/steps',
-};
 const unavailable = () =>
   new AppError(
     503,
@@ -83,7 +82,7 @@ export function createMediaService({ MediaAsset, storage, config }) {
             resourceType: 'image',
             deliveryType: 'authenticated',
           },
-          assetFolder: `${config.CLOUDINARY_ASSET_FOLDER}/${folder[purpose]}`,
+          assetFolder: `${uploadRoot(config)}/${mediaFolders[purpose]}`,
           format: image.format,
           width: image.width,
           height: image.height,
