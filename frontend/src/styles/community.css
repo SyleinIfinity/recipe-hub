@@ -291,32 +291,6 @@
 .report-row time {
   color: var(--rh-color-text-secondary);
 }
-.admin-workspace {
-  display: grid;
-  grid-template-columns: minmax(10rem, 13rem) minmax(0, 1fr);
-  gap: var(--rh-spacing-8);
-  max-width: 80rem;
-  margin-inline: auto;
-}
-.admin-workspace > nav {
-  align-self: start;
-  display: grid;
-  border-inline-start: 2px solid var(--rh-color-border-subtle);
-}
-.admin-workspace > nav a {
-  padding: 0.8rem 1rem;
-  color: var(--rh-color-text-primary);
-  text-decoration: none;
-}
-.admin-workspace > nav [aria-current] {
-  color: var(--rh-color-action-primary);
-  font-weight: 700;
-  border-inline-start: 3px solid currentColor;
-}
-.admin-workspace .admin-reports {
-  width: 100%;
-  margin: 0;
-}
 .admin-filters {
   display: flex;
   flex-wrap: wrap;
@@ -344,16 +318,6 @@
 .admin-table-wrap small,
 .admin-table-wrap .text-link {
   display: block;
-}
-@media (max-width: 850px) {
-  .admin-workspace {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1rem;
-  }
-  .admin-workspace > nav {
-    display: flex;
-    flex-wrap: wrap;
-  }
 }
 .catalog-fields {
   display: grid;

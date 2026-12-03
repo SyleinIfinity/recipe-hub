@@ -1,7 +1,8 @@
 import { createElement as h, useState } from 'react';
 import { Link } from '../../app/router.js';
 import { useRead } from '../../services/api.js';
-import { ListState } from './list.js';
+import { Icon } from '../../components/ui/primitives.js';
+import { PageHeader, ListState } from './list.js';
 
 const labels = {
   total: 'Tổng số',
@@ -57,6 +58,7 @@ function initialPeriod() {
 }
 
 function Activity({ session }) {
+  const [field, setField] = useState('publications');
   const [period, setPeriod] = useState(initialPeriod),
     [error, setError] = useState(''),
     [reload, setReload] = useState(0);
@@ -96,7 +98,7 @@ function Activity({ session }) {
   }
   return h(
     'section',
-    null,
+    { className: 'ops-panel ops-activity' },
     h('h2', null, 'Hoạt động theo thời gian'),
     h(
       'form',
@@ -162,53 +164,111 @@ function Activity({ session }) {
           'aria-label': 'Hoạt động theo kỳ',
         },
         h(
-          'table',
-          null,
+          'figure',
+          { className: 'ops-trend' },
           h(
-            'caption',
-            null,
-            'Số sự kiện theo kỳ có phát sinh, nhóm theo ' +
-              period.timezone +
-              '. Độ dài thanh so với kỳ cao nhất trong từng cột.',
-          ),
-          h(
-            'thead',
+            'figcaption',
             null,
             h(
-              'tr',
+              'label',
               null,
-              ['Đầu kỳ', ...fields.map(([, title]) => title)].map((t) =>
-                h('th', { key: t, scope: 'col' }, t),
+              'Chỉ số theo kỳ',
+              h(
+                'select',
+                { value: field, onChange: (e) => setField(e.target.value) },
+                fields.map(([key, title]) =>
+                  h('option', { key, value: key }, title),
+                ),
+              ),
+            ),
+            h('small', null, 'Tối đa 12 kỳ gần nhất có sự kiện'),
+          ),
+          h(
+            'ol',
+            null,
+            series.slice(-12).map((row) =>
+              h(
+                'li',
+                { key: row.start },
+                h(
+                  'div',
+                  { className: 'ops-trend-column' },
+                  h(
+                    'div',
+                    {
+                      style: {
+                        height: (100 * row[field]) / maxima[field] + '%',
+                      },
+                    },
+                    h('b', null, row[field]),
+                  ),
+                ),
+                h(
+                  'time',
+                  { dateTime: row.start },
+                  new Date(row.start).toLocaleDateString('vi-VN', {
+                    timeZone: period.timezone,
+                    day: 'numeric',
+                    month: 'numeric',
+                  }),
+                ),
               ),
             ),
           ),
+        ),
+        h(
+          'details',
+          { className: 'ops-event-table' },
+          h('summary', null, 'Bảng số liệu tất cả các kỳ'),
           h(
-            'tbody',
+            'table',
             null,
-            series.map((row) =>
+            h(
+              'caption',
+              null,
+              'Số sự kiện theo kỳ có phát sinh, nhóm theo ' +
+                period.timezone +
+                '. Độ dài thanh so với kỳ cao nhất trong từng cột.',
+            ),
+            h(
+              'thead',
+              null,
               h(
                 'tr',
-                { key: row.start },
-                h(
-                  'th',
-                  { scope: 'row' },
-                  new Date(row.start).toLocaleDateString('vi-VN', {
-                    timeZone: period.timezone,
-                  }),
+                null,
+                ['Đầu kỳ', ...fields.map(([, title]) => title)].map((t) =>
+                  h('th', { key: t, scope: 'col' }, t),
                 ),
-                fields.map(([key]) =>
+              ),
+            ),
+            h(
+              'tbody',
+              null,
+              series.map((row) =>
+                h(
+                  'tr',
+                  { key: row.start },
                   h(
-                    'td',
-                    { key },
+                    'th',
+                    { scope: 'row' },
+                    new Date(row.start).toLocaleDateString('vi-VN', {
+                      timeZone: period.timezone,
+                    }),
+                  ),
+                  fields.map(([key]) =>
                     h(
-                      'span',
-                      {
-                        className: 'activity-count',
-                        style: {
-                          '--bar-width': (100 * row[key]) / maxima[key] + '%',
+                      'td',
+                      { key },
+                      h(
+                        'span',
+                        {
+                          className: 'activity-count',
+                          style: {
+                            '--bar-width': (100 * row[key]) / maxima[key] + '%',
+                          },
                         },
-                      },
-                      row[key],
+                        row[key],
+                      ),
                     ),
                   ),
                 ),
@@ -217,6 +277,16 @@ function Activity({ session }) {
           ),
         ),
       ),
+  );
+}
+
+function Metric({ title, value, href, icon }) {
+  return h(
+    Link,
+    { className: 'ops-metric', href },
+    h('span', null, h(Icon, { name: icon, size: 18 }), title),
+    h('strong', null, value.toLocaleString('vi-VN')),
+    h(Icon, { name: 'forward', size: 16 }),
   );
 }
 
@@ -230,19 +300,108 @@ export function Dashboard({ session }) {
   return h(
     'section',
     { className: 'admin-dashboard' },
-    h('h1', null, 'Tổng quan quản trị'),
+    h(PageHeader, {
+      title: 'Tổng quan quản trị',
+      description: data
+        ? 'Số liệu hiện tại · ' +
+          new Date(data.generatedAt).toLocaleString('vi-VN')
+        : 'Số liệu hiện tại của Recipe Hub',
+    }),
     h(ListState, { result, retry: () => setReload((v) => v + 1) }),
     data &&
       h(
         'section',
-        null,
+        { 'aria-label': 'Chỉ số chính', className: 'ops-metrics' },
+        h(Metric, {
+          title: 'Tổng tài khoản',
+          value: data.users.total,
+          href: '/admin/users',
+          icon: 'user',
+        }),
+        h(Metric, {
+          title: 'Công thức công khai',
+          value: data.recipes.public,
+          href: '/admin/recipes',
+          icon: 'book',
+        }),
+        h(Metric, {
+          title: 'Báo cáo chờ xử lý',
+          value: data.reports.pending,
+          href: '/admin/reports',
+          icon: 'flag',
+        }),
+        h(Metric, {
+          title: 'Chờ đối soát',
+          value: data.audit.pendingRecovery,
+          href: '/admin/audit-logs',
+          icon: 'clock',
+        }),
+      ),
+    data &&
+      h(
+        'div',
+        { className: 'ops-overview-pair' },
+        h(
+          'section',
+          { className: 'ops-panel' },
+          h('h2', null, 'Công thức công khai theo danh mục'),
+          data.topCategories.length === 0
+            ? h('p', { className: 'ops-empty' }, 'Chưa có công thức công khai.')
+            : h(
+                'ol',
+                {
+                  className: 'category-counts',
+                  'aria-label':
+                    'Tối đa 20 danh mục có nhiều món công khai nhất',
+                },
+                data.topCategories.map((row) =>
+                  h(
+                    'li',
+                    { key: row.categoryId },
+                    h('span', null, row.name ?? 'Danh mục không khả dụng'),
+                    h('meter', {
+                      min: 0,
+                      max: data.topCategories[0].count,
+                      value: row.count,
+                      'aria-hidden': true,
+                    }),
+                    h('strong', null, row.count),
+                  ),
+                ),
+              ),
+        ),
+        h(
+          'section',
+          { className: 'ops-panel ops-attention' },
+          h('h2', null, 'Cần xử lý'),
+          h(
+            Link,
+            { href: '/admin/reports' },
+            h(Icon, { name: 'flag', size: 20 }),
+            h('span', null, 'Báo cáo chờ quyết định'),
+            h('strong', null, data.reports.pending),
+            h(Icon, { name: 'arrow', size: 16 }),
+          ),
+          h(
+            Link,
+            { href: '/admin/audit-logs' },
+            h(Icon, { name: 'clock', size: 20 }),
+            h('span', null, 'Quyết định chờ đối soát'),
+            h('strong', null, data.audit.pendingRecovery),
+            h(Icon, { name: 'arrow', size: 16 }),
+          ),
+        ),
+      ),
+    h(Activity, { session }),
+    data &&
+      h(
+        'section',
+        { className: 'ops-panel' },
         h('h2', null, 'Trạng thái hiện tại'),
         h(
           'p',
           null,
-          'Đọc lúc ' +
-            new Date(data.generatedAt).toLocaleString('vi-VN') +
-            '. Tổng công thức gồm cả bài đã xóa mềm. Một bài đã đăng cũng có thể bị ẩn.',
+          'Tổng công thức gồm cả bài đã xóa mềm. Một bài đã đăng cũng có thể bị ẩn.',
         ),
         h(
           'div',
@@ -255,36 +414,6 @@ export function Dashboard({ session }) {
           metrics('Nguyên liệu', data.catalog.ingredients),
           metrics('Nhật ký', data.audit),
         ),
-        h(
-          Link,
-          { className: 'text-link', href: '/admin/audit-logs' },
-          'Xem nhật ký quản trị',
-        ),
-        h('h2', null, 'Công thức công khai theo danh mục'),
-        data.topCategories.length === 0
-          ? h('p', null, 'Chưa có công thức công khai.')
-          : h(
-              'ol',
-              {
-                className: 'category-counts',
-                'aria-label': 'Tối đa 20 danh mục có nhiều món công khai nhất',
-              },
-              data.topCategories.map((row) =>
-                h(
-                  'li',
-                  { key: row.categoryId },
-                  h('span', null, row.name ?? 'Danh mục không khả dụng'),
-                  h('meter', {
-                    min: 0,
-                    max: data.topCategories[0].count,
-                    value: row.count,
-                    'aria-hidden': true,
-                  }),
-                  h('strong', null, row.count),
-                ),
-              ),
-            ),
       ),
-    h(Activity, { session }),
   );
 }

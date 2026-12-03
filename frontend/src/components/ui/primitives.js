@@ -2,6 +2,10 @@ import { createElement as h, useEffect, useState } from 'react';
 import { Link } from '../../app/router.js';
 
 const icons = {
+  star: 'm12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.4-5.7-3-5.7 3 1.1-6.4-4.6-4.5 6.4-.9Z',
+  external: 'M13 4h7v7m0-7L9 15M9 5H4v15h15v-5',
+  flag: 'M5 22V3c5-4 9 4 15 0v11c-6 4-10-4-15 0',
+  layers: 'm12 3 10 5-10 5L2 8Zm-9 10 9 5 9-5M3 17l9 5 9-5',
   basket: 'm4 10 2 10h12l2-10M2 10h20M7 10l4-7m6 7-4-7m-3 12v2m4-2v2',
   heart:
     'M20.8 4.7a5.4 5.4 0 0 0-7.6 0L12 5.9l-1.2-1.2a5.4 5.4 0 0 0-7.6 7.6l8.8 8.4 8.8-8.4a5.4 5.4 0 0 0 0-7.6Z',

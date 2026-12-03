@@ -1,5 +1,23 @@
 # Ảnh giao diện Recipe Hub
 
+## Không gian quản trị WO12
+
+Ảnh chụp bằng Firefox 159.0 ngày 03/12/2026. Cột trước dùng HEAD `e7e392f` trên `khanh`, hai cột sau dùng working tree WO12. Hai lượt dùng cùng kịch bản fixture với tài khoản tổng hợp, ba món đã đăng, đánh giá, báo cáo và nhật ký trong MongoDB test. Đăng nhập và dữ liệu bảng đi qua Express. Các màn hình này không yêu cầu ảnh từ Cloudinary. Ảnh WebP giữ nguyên kích thước và điểm ảnh của ảnh chụp Playwright.
+
+| Màn hình    | Trước · 1440×900                                         | Sau · 1440×900                                              | Sau · 390×844                                             |
+| ----------- | -------------------------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------- |
+| Tổng quan   | [Trước](current/admin-workspace/before/dashboard.webp)   | [Desktop](current/admin-workspace/desktop/dashboard.webp)   | [Mobile](current/admin-workspace/mobile/dashboard.webp)   |
+| Công thức   | [Trước](current/admin-workspace/before/recipes.webp)     | [Desktop](current/admin-workspace/desktop/recipes.webp)     | [Mobile](current/admin-workspace/mobile/recipes.webp)     |
+| Đánh giá    | [Trước](current/admin-workspace/before/reviews.webp)     | [Desktop](current/admin-workspace/desktop/reviews.webp)     | [Mobile](current/admin-workspace/mobile/reviews.webp)     |
+| Danh mục    | [Trước](current/admin-workspace/before/categories.webp)  | [Desktop](current/admin-workspace/desktop/categories.webp)  | [Mobile](current/admin-workspace/mobile/categories.webp)  |
+| Nguyên liệu | [Trước](current/admin-workspace/before/ingredients.webp) | [Desktop](current/admin-workspace/desktop/ingredients.webp) | [Mobile](current/admin-workspace/mobile/ingredients.webp) |
+| Tài khoản   | [Trước](current/admin-workspace/before/users.webp)       | [Desktop](current/admin-workspace/desktop/users.webp)       | [Mobile](current/admin-workspace/mobile/users.webp)       |
+| Nhật ký     | [Trước](current/admin-workspace/before/audit-logs.webp)  | [Desktop](current/admin-workspace/desktop/audit-logs.webp)  | [Mobile](current/admin-workspace/mobile/audit-logs.webp)  |
+| Báo cáo     | [Trước](current/admin-workspace/before/reports.webp)     | [Desktop](current/admin-workspace/desktop/reports.webp)     | [Mobile](current/admin-workspace/mobile/reports.webp)     |
+| Đăng nhập   | [Trước](current/admin-workspace/before/login.webp)       | [Desktop](current/admin-workspace/desktop/login.webp)       | [Mobile](current/admin-workspace/mobile/login.webp)       |
+
+[Ngăn điều hướng mobile](current/admin-workspace/mobile/drawer.webp) · [Hành trình chụp ảnh và kiểm tra các viewport](../../e2e/admin-workspace.spec.js)
+
 ## Cộng đồng, thư viện và editor
 
 Lượt nghiệm thu dùng Firefox 159.0 (Playwright) trên working tree của nhánh `khanh` sau commit `4818b019dee14be62894a752c012e6ef8dc4d3aa`. Hai tài khoản synthetic thao tác qua Express và MongoDB `recipe-hub-test`. Ảnh món là tệp JPEG tham chiếu của bộ seed, đi qua upload, attachment và gateway với transport Cloudinary stub. Phạm vi kiểm chứng dịch vụ thật được ghi trong [Media](../MEDIA.md#phạm-vi-kiểm-chứng).

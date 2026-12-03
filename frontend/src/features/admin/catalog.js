@@ -1,8 +1,9 @@
+import { useAdminFilter } from './filters.js';
 import { createElement as h, useRef, useState } from 'react';
 import { requestApi, useRead } from '../../services/api.js';
 import { confirmResponse } from '../account/forms.js';
 import { DecisionDialog } from '../community/report.js';
-import { Pages, ListState } from './list.js';
+import { Pages, ListState, PageHeader, Status, DataTable } from './list.js';
 
 function field(label, name, value, options = {}) {
   const { multiline, ...attrs } = options;
@@ -152,9 +153,9 @@ export function AdminCatalog({ page: route, session }) {
   const endpoint = '/admin/' + (categories ? 'categories' : 'ingredients');
   const noun = categories ? 'danh mục' : 'nguyên liệu';
   const [page, setPage] = useState(1),
-    [q, setQ] = useState(''),
-    [term, setTerm] = useState('');
-  const [active, setActive] = useState(''),
+    [q, setQ] = useAdminFilter(route + '.q', ''),
+    [term, setTerm] = useState(q);
+  const [active, setActive] = useAdminFilter(route + '.active', ''),
     [reload, setReload] = useState(0);
   const [selected, setSelected] = useState(null),
     [notice, setNotice] = useState('');
@@ -173,7 +174,20 @@ export function AdminCatalog({ page: route, session }) {
   return h(
     'section',
     null,
-    h('h1', null, 'Quản lý ' + noun),
+    h(
+      PageHeader,
+      {
+        title: 'Quản lý ' + noun,
+        description: categories
+          ? 'Sắp xếp danh mục và điều chỉnh khả năng hiển thị trong bếp.'
+          : 'Quản lý tên chuẩn, bí danh và trạng thái nguyên liệu.',
+      },
+      h(
+        'button',
+        { className: 'button', type: 'button', onClick: () => setSelected({}) },
+        'Thêm ' + noun,
+      ),
+    ),
     h(
       'form',
       {
@@ -216,67 +230,72 @@ export function AdminCatalog({ page: route, session }) {
           h('option', { value: 'false' }, 'Đã vô hiệu hóa'),
         ),
       ),
-      h(
-        'button',
-        { className: 'button', type: 'button', onClick: () => setSelected({}) },
-        'Thêm ' + noun,
-      ),
+      (active || term || q) &&
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'ops-reset',
+            onClick: () => {
+              setActive('');
+              setTerm('');
+              setQ('');
+              setPage(1);
+            },
+          },
+          'Xóa bộ lọc',
+        ),
     ),
     notice && h('p', { role: 'status' }, notice),
     h(ListState, { result, retry: () => setReload((v) => v + 1) }),
     result.body?.data?.length > 0 &&
       h(
-        'div',
+        DataTable,
         {
-          className: 'admin-table-wrap',
-          role: 'region',
-          'aria-label': 'Danh sách ' + noun,
-          tabIndex: 0,
+          label: 'Danh sách ' + noun,
+          columns: [
+            'Tên',
+            categories ? 'Slug' : 'Tên khác',
+            categories ? 'Thứ tự' : 'Đơn vị',
+            'Trạng thái',
+            'Thao tác',
+          ],
         },
-        h(
-          'table',
-          null,
+        result.body.data.map((entry) =>
           h(
-            'thead',
-            null,
+            'tr',
+            { key: entry.id },
+            h('th', { scope: 'row' }, entry.name),
             h(
-              'tr',
+              'td',
               null,
-              [
-                'Tên',
-                categories ? 'Slug' : 'Tên khác',
-                'Trạng thái',
-                'Thao tác',
-              ].map((title) => h('th', { key: title, scope: 'col' }, title)),
+              categories ? entry.slug : entry.aliases.join(', ') || '—',
             ),
-          ),
-          h(
-            'tbody',
-            null,
-            result.body.data.map((entry) =>
+            h(
+              'td',
+              null,
+              categories ? entry.sortOrder : entry.defaultUnit || '—',
+            ),
+            h(
+              'td',
+              null,
               h(
-                'tr',
-                { key: entry.id },
-                h('th', { scope: 'row' }, entry.name),
-                h(
-                  'td',
-                  null,
-                  categories ? entry.slug : entry.aliases.join(', ') || '—',
-                ),
-                h('td', null, entry.isActive ? 'Đang dùng' : 'Đã vô hiệu hóa'),
-                h(
-                  'td',
-                  null,
-                  h(
-                    'button',
-                    {
-                      className: 'button button-secondary',
-                      'aria-label': 'Sửa ' + entry.name,
-                      onClick: () => setSelected(entry),
-                    },
-                    'Sửa',
-                  ),
-                ),
+                Status,
+                { tone: entry.isActive ? 'good' : 'neutral' },
+                entry.isActive ? 'Đang dùng' : 'Đã vô hiệu hóa',
+              ),
+            ),
+            h(
+              'td',
+              null,
+              h(
+                'button',
+                {
+                  className: 'button button-secondary',
+                  'aria-label': 'Sửa ' + entry.name,
+                  onClick: () => setSelected(entry),
+                },
+                'Sửa',
               ),
             ),
           ),
