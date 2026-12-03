@@ -1,11 +1,19 @@
-import { createElement as h, useState } from 'react';
+import { createElement as h, useState, useRef } from 'react';
 import { useRead } from '../../services/api.js';
 import {
   DecisionDialog,
   reportReasons,
   useDecision,
 } from '../community/report.js';
-import { ErrorState } from '../../components/ui/primitives.js';
+import {
+  ListState,
+  Pages,
+  PageHeader,
+  DataTable,
+  Status,
+  Detail,
+} from './list.js';
+import { Link } from '../../app/router.js';
 
 const states = {
   pending: 'Chờ xử lý',
@@ -13,9 +21,23 @@ const states = {
   rejected: 'Đã bác bỏ',
 };
 const date = (v) => new Date(v).toLocaleString('vi-VN');
-export function ModerationDecision({ row, kind, done, close, conflict }) {
-  const [reason, setReason] = useState(''),
-    [decision, setDecision] = useState('resolved');
+export function ModerationDecision({
+  row,
+  kind,
+  done,
+  close,
+  conflict,
+  draft,
+}) {
+  const key = [kind, row.reportId || row.targetId].join('/');
+  const previous = draft?.current?.key === key ? draft.current : null;
+  const [reason, setReason] = useState(previous?.reason ?? ''),
+    [decision, setDecision] = useState(
+      previous?.decision === 'hide' &&
+        (!row.target?.available || row.target.status === 'hidden')
+        ? 'resolved'
+        : (previous?.decision ?? 'resolved'),
+    );
   const [paused, setPaused] = useState(false);
   const action = useDecision(),
     target = row.target;
@@ -62,7 +84,19 @@ export function ModerationDecision({ row, kind, done, close, conflict }) {
                 ? 'deleted'
                 : 'hidden',
         };
-    action.send(path, 'PATCH', body, done, conflict);
+    action.send(
+      path,
+      'PATCH',
+      body,
+      (data) => {
+        if (draft) draft.current = null;
+        done(data);
+      },
+      () => {
+        if (draft) draft.current = { key, reason, decision };
+        conflict();
+      },
+    );
   }
   if (paused)
     return h(
@@ -83,7 +117,13 @@ export function ModerationDecision({ row, kind, done, close, conflict }) {
     {
       title: label,
       locked: action.pending,
-      onClose: () => (action.uncertain ? setPaused(true) : close()),
+      onClose: () => {
+        if (action.uncertain) setPaused(true);
+        else {
+          if (draft) draft.current = null;
+          close();
+        }
+      },
     },
     h(
       'p',
@@ -173,6 +213,7 @@ export function ModerationDecision({ row, kind, done, close, conflict }) {
 }
 
 export function AdminReports({ session }) {
+  const draft = useRef(null);
   const [status, setStatus] = useState('pending'),
     [page, setPage] = useState(1),
     [reload, setReload] = useState(0);
@@ -192,7 +233,11 @@ export function AdminReports({ session }) {
   return h(
     'section',
     { className: 'admin-reports' },
-    h('h1', null, 'Báo cáo cộng đồng'),
+    h(PageHeader, {
+      title: 'Báo cáo cộng đồng',
+      description:
+        'Xem phản ánh của thành viên, kiểm tra nội dung và ghi nhận quyết định.',
+    }),
     h(
       'div',
       { className: 'library-tabs', 'aria-label': 'Trạng thái báo cáo' },
@@ -215,108 +260,126 @@ export function AdminReports({ session }) {
       ),
     ),
     notice && h('p', { role: 'status' }, notice),
-    result.status === 'loading' &&
-      h('p', { role: 'status' }, 'Đang tải báo cáo…'),
-    result.status === 'error' &&
-      h(ErrorState, {
-        error: result.error,
-        title: 'Chưa tải được hàng đợi báo cáo',
-        onRetry: () => setReload((v) => v + 1),
-      }),
-    data?.length === 0 && h('p', null, 'Không có báo cáo trong trang này.'),
-    data?.map((row) =>
+    h(ListState, { result, retry: () => setReload((v) => v + 1) }),
+    data?.length > 0 &&
       h(
-        'article',
-        { className: 'report-row', key: row.reportId },
-        h(
-          'header',
-          null,
+        DataTable,
+        {
+          label: 'Hàng đợi báo cáo',
+          columns: ['Nội dung liên quan', 'Phản ánh', 'Trạng thái', 'Thao tác'],
+        },
+        data.map((row) =>
           h(
-            'h2',
-            null,
-            (row.targetType === 'recipe' ? 'Công thức' : 'Bình luận') +
-              ' · ' +
-              reportReasons[row.reason],
-          ),
-          h('time', { dateTime: row.createdAt }, date(row.createdAt)),
-        ),
-        h(
-          'p',
-          null,
-          row.target?.available
-            ? row.target.title || row.target.content
-            : 'Nội dung không còn khả dụng.',
-        ),
-        row.details && h('p', null, 'Chi tiết báo cáo: ' + row.details),
-        row.processing &&
-          h('p', { role: 'status' }, 'Quyết định đang được xử lý.'),
-        row.reviewedAt &&
-          h(
-            'p',
-            null,
-            states[row.status] +
-              ' · ' +
-              date(row.reviewedAt) +
-              ' · Quản trị viên ' +
-              row.reviewedBy,
-          ),
-        row.resolutionNote &&
-          h(
-            'p',
-            null,
-            (row.resolutionAction === 'hide'
-              ? 'Đã ẩn nội dung. '
-              : 'Giữ nguyên nội dung. ') + row.resolutionNote,
-          ),
-        !row.processing &&
-          h(
-            'div',
-            { className: 'review-buttons' },
-            row.status === 'pending' &&
+            'tr',
+            { key: row.reportId, className: 'report-row' },
+            h(
+              'th',
+              { scope: 'row' },
+              row.target?.available
+                ? row.target.title || row.target.content
+                : 'Nội dung không còn khả dụng.',
               h(
-                'button',
-                {
-                  className: 'button',
-                  'aria-disabled': Boolean(selected),
-                  onClick: () =>
-                    !selected && setSelected({ row, kind: 'resolve' }),
-                },
-                'Xử lý báo cáo',
+                'small',
+                null,
+                (row.targetType === 'recipe' ? 'Công thức' : 'Bình luận') +
+                  ' · ' +
+                  date(row.createdAt),
               ),
-            row.target?.available &&
+            ),
+            h(
+              'td',
+              null,
+              h('strong', null, reportReasons[row.reason]),
+              row.details &&
+                h(
+                  'small',
+                  null,
+                  row.details.length > 120
+                    ? row.details.slice(0, 120) + '…'
+                    : row.details,
+                ),
+              row.details?.length > 120 &&
+                h(Detail, { label: 'Chi tiết báo cáo' }, row.details),
+            ),
+            h(
+              'td',
+              null,
               h(
-                'button',
-                {
-                  className: 'button button-secondary',
-                  'aria-disabled': Boolean(selected),
-                  onClick: () =>
-                    !selected &&
-                    setSelected({
-                      row,
-                      kind: row.target.status === 'hidden' ? 'restore' : 'hide',
-                    }),
-                },
-                row.target.status === 'hidden'
-                  ? 'Khôi phục nội dung'
-                  : 'Ẩn nội dung',
+                Status,
+                { tone: row.status === 'pending' ? 'warn' : 'neutral' },
+                row.processing ? 'Đang xử lý' : states[row.status],
               ),
+              row.reviewedAt &&
+                h(
+                  Detail,
+                  { label: 'Quyết định' },
+                  date(row.reviewedAt),
+                  h('p', null, 'Quản trị viên ' + row.reviewedBy),
+                  h(
+                    'p',
+                    null,
+                    (row.resolutionAction === 'hide'
+                      ? 'Đã ẩn nội dung. '
+                      : 'Giữ nguyên nội dung. ') + (row.resolutionNote || ''),
+                  ),
+                ),
+            ),
+            h(
+              'td',
+              null,
+              !row.processing &&
+                h(
+                  'div',
+                  { className: 'review-buttons' },
+                  row.status === 'pending' &&
+                    h(
+                      'button',
+                      {
+                        className: 'button',
+                        'aria-disabled': Boolean(selected),
+                        onClick: () =>
+                          !selected && setSelected({ row, kind: 'resolve' }),
+                      },
+                      'Xử lý báo cáo',
+                    ),
+                  row.target?.available &&
+                    h(
+                      'button',
+                      {
+                        className: 'button button-secondary',
+                        'aria-disabled': Boolean(selected),
+                        onClick: () =>
+                          !selected &&
+                          setSelected({
+                            row,
+                            kind:
+                              row.target.status === 'hidden'
+                                ? 'restore'
+                                : 'hide',
+                          }),
+                      },
+                      row.target.status === 'hidden'
+                        ? 'Khôi phục nội dung'
+                        : 'Ẩn nội dung',
+                    ),
+                ),
+              h(
+                Link,
+                {
+                  className: 'text-link',
+                  href: '/admin/audit-logs?targetId=' + row.reportId,
+                },
+                'Xem nhật ký',
+              ),
+            ),
           ),
+        ),
       ),
-    ),
-    meta &&
-      (page > 1 || page * meta.limit < meta.total) &&
-      h(
-        'nav',
-        { className: 'pagination', 'aria-label': 'Phân trang báo cáo' },
-        page > 1 &&
-          h('button', { onClick: () => setPage(page - 1) }, 'Trang trước'),
-        h('span', null, 'Trang ' + page),
-        page * meta.limit < meta.total &&
-          h('button', { onClick: () => setPage(page + 1) }, 'Trang sau'),
-      ),
+    h(Pages, { meta, change: setPage }),
     selected &&
       h(ModerationDecision, {
         ...selected,
+        draft,
         close: () => setSelected(null),
         done: () => refreshed('Đã ghi nhận quyết định.'),
         conflict: () =>

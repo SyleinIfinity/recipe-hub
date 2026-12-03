@@ -1,12 +1,21 @@
-import { createElement as h, useState } from 'react';
+import { useAdminFilter } from './filters.js';
+import { createElement as h, useState, useRef } from 'react';
 import { Link } from '../../app/router.js';
 import { useRead } from '../../services/api.js';
-import { ListState, Pages } from './list.js';
+import {
+  ListState,
+  Pages,
+  DataTable,
+  PageHeader,
+  Detail,
+  Status,
+} from './list.js';
 import { ModerationDecision } from './reports.js';
 
 export function AdminRecipes({ session }) {
+  const draft = useRef(null);
   const [page, setPage] = useState(1),
-    [query, setQuery] = useState({});
+    [query, setQuery] = useAdminFilter('recipes.query', {});
   const [reload, setReload] = useState(0),
     [selected, setSelected] = useState(null);
   const [notice, setNotice] = useState('');
@@ -31,12 +40,11 @@ export function AdminRecipes({ session }) {
   return h(
     'section',
     null,
-    h('h1', null, 'Quản lý công thức'),
-    h(
-      'p',
-      null,
-      'Công thức từng được xuất bản. Bài đã ngừng đăng chỉ hiện thông tin quản lý.',
-    ),
+    h(PageHeader, {
+      title: 'Quản lý công thức',
+      description:
+        'Nội dung từng được xuất bản. Công thức đã ngừng đăng chỉ hiển thị thông tin quản lý.',
+    }),
     h(
       'form',
       { className: 'admin-filters', onSubmit: filter },
@@ -44,7 +52,12 @@ export function AdminRecipes({ session }) {
         'label',
         null,
         'Tên bài đang đăng bắt đầu bằng',
-        h('input', { type: 'search', name: 'q', maxLength: 100 }),
+        h('input', {
+          type: 'search',
+          name: 'q',
+          defaultValue: query.q || '',
+          maxLength: 100,
+        }),
       ),
       h(
         'label',
@@ -52,7 +65,7 @@ export function AdminRecipes({ session }) {
         'Xuất bản',
         h(
           'select',
-          { name: 'status' },
+          { name: 'status', defaultValue: query.status || '' },
           h('option', { value: '' }, 'Tất cả'),
           h('option', { value: 'published' }, 'Đã đăng'),
           h('option', { value: 'draft' }, 'Đã ngừng đăng'),
@@ -64,85 +77,137 @@ export function AdminRecipes({ session }) {
         'Kiểm duyệt',
         h(
           'select',
-          { name: 'moderationStatus' },
+          {
+            name: 'moderationStatus',
+            defaultValue: query.moderationStatus || '',
+          },
           h('option', { value: '' }, 'Tất cả'),
           h('option', { value: 'normal' }, 'Bình thường'),
           h('option', { value: 'hidden' }, 'Đã ẩn'),
         ),
       ),
       h('button', { className: 'button button-secondary' }, 'Lọc công thức'),
+      h(
+        'button',
+        {
+          type: 'reset',
+          className: 'ops-reset',
+          onClick: (e) => {
+            e.preventDefault();
+            for (const name of ['q', 'status', 'moderationStatus'])
+              e.currentTarget.form.elements[name].value = '';
+            setQuery({});
+            setPage(1);
+          },
+        },
+        'Xóa bộ lọc',
+      ),
     ),
     notice && h('p', { role: 'status' }, notice),
     h(ListState, { result, retry: () => setReload((v) => v + 1) }),
-    result.body?.data?.map((row) =>
+    result.body?.data?.length > 0 &&
       h(
-        'article',
-        { key: row.recipeId, className: 'report-row' },
-        h(
-          'header',
-          null,
-          h('h2', null, row.title ?? 'Công thức đã ngừng đăng'),
+        DataTable,
+        {
+          label: 'Danh sách công thức',
+          columns: ['Công thức', 'Xuất bản', 'Kiểm duyệt', 'Thao tác'],
+        },
+        result.body.data.map((row) =>
           h(
-            'time',
-            { dateTime: row.publishedAt },
-            new Date(row.publishedAt).toLocaleDateString('vi-VN'),
-          ),
-        ),
-        h(
-          'p',
-          null,
-          (row.status === 'published' ? 'Đã đăng' : 'Đã ngừng đăng') +
-            ' · ' +
-            (row.moderationStatus === 'hidden'
-              ? 'Đã ẩn theo quyết định kiểm duyệt'
-              : 'Kiểm duyệt bình thường'),
-        ),
-        h('small', null, 'Mã công thức ' + row.recipeId),
-        h(
-          'div',
-          { className: 'review-buttons' },
-          row.processing
-            ? h('span', null, 'Đang đối soát quyết định')
-            : h(
-                'button',
+            'tr',
+            { key: row.recipeId, className: 'report-row' },
+            h(
+              'th',
+              { scope: 'row' },
+              row.title ?? 'Công thức đã ngừng đăng',
+              h(
+                Detail,
+                { label: 'Thông tin quản lý' },
+                h('p', null, 'Mã công thức ' + row.recipeId),
+                h('p', null, 'Mã tác giả ' + row.authorId),
+                h('p', null, 'Phiên bản ' + row.version),
+              ),
+            ),
+            h(
+              'td',
+              null,
+              h(
+                Status,
+                { tone: row.status === 'published' ? 'good' : 'neutral' },
+                row.status === 'published' ? 'Đã đăng' : 'Đã ngừng đăng',
+              ),
+              h(
+                'small',
+                null,
+                new Date(row.publishedAt).toLocaleDateString('vi-VN'),
+              ),
+            ),
+            h(
+              'td',
+              null,
+              h(
+                Status,
                 {
-                  className: 'button button-secondary',
-                  disabled: Boolean(selected),
-                  onClick: () =>
-                    setSelected({
-                      ...row,
-                      kind:
-                        row.moderationStatus === 'hidden' ? 'restore' : 'hide',
-                    }),
+                  tone: row.moderationStatus === 'hidden' ? 'warn' : 'neutral',
                 },
                 row.moderationStatus === 'hidden'
-                  ? 'Khôi phục nội dung'
-                  : 'Ẩn nội dung',
+                  ? 'Đã ẩn theo quyết định kiểm duyệt'
+                  : 'Kiểm duyệt bình thường',
               ),
-          !row.processing &&
-            h(
-              'button',
-              {
-                className: 'button button-secondary',
-                disabled: Boolean(selected),
-                onClick: () => setSelected({ ...row, kind: 'delete' }),
-              },
-              'Xóa công thức',
             ),
-          h(
-            Link,
-            {
-              className: 'text-link',
-              href: '/admin/audit-logs?targetId=' + row.recipeId,
-            },
-            'Xem nhật ký',
+            h(
+              'td',
+              null,
+              h(
+                'div',
+                { className: 'review-buttons' },
+                row.processing
+                  ? h('span', null, 'Đang đối soát quyết định')
+                  : h(
+                      'button',
+                      {
+                        className: 'button button-secondary',
+                        disabled: Boolean(selected),
+                        onClick: () =>
+                          setSelected({
+                            ...row,
+                            kind:
+                              row.moderationStatus === 'hidden'
+                                ? 'restore'
+                                : 'hide',
+                          }),
+                      },
+                      row.moderationStatus === 'hidden'
+                        ? 'Khôi phục nội dung'
+                        : 'Ẩn nội dung',
+                    ),
+                !row.processing &&
+                  h(
+                    'button',
+                    {
+                      className: 'button ops-danger',
+                      disabled: Boolean(selected),
+                      onClick: () => setSelected({ ...row, kind: 'delete' }),
+                    },
+                    'Xóa công thức',
+                  ),
+                h(
+                  Link,
+                  {
+                    className: 'text-link',
+                    href: '/admin/audit-logs?targetId=' + row.recipeId,
+                  },
+                  'Xem nhật ký',
+                ),
+              ),
+            ),
           ),
         ),
       ),
-    ),
     h(Pages, { meta: result.body?.meta, change: setPage }),
     selected &&
       h(ModerationDecision, {
+        draft,
         kind: selected.kind,
         row: {
           targetType: 'recipe',

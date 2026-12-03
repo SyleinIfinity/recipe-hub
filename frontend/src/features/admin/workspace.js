@@ -1,8 +1,15 @@
-import { createElement as h, useState } from 'react';
-import { adminRoutes } from '../../app/registry.js';
+import { FilterContext, useAdminFilter } from './filters.js';
+import { createElement as h, useState, useRef } from 'react';
 import { Link } from '../../app/router.js';
 import { useRead } from '../../services/api.js';
-import { Pages, ListState } from './list.js';
+import {
+  Pages,
+  ListState,
+  PageHeader,
+  DataTable,
+  Status,
+  Detail,
+} from './list.js';
 import { DecisionDialog, useDecision } from '../community/report.js';
 import { Dashboard } from './dashboard.js';
 import { AdminReviews } from './reviews.js';
@@ -54,22 +61,40 @@ function filter(name, value, onChange, options) {
     ),
   );
 }
-function ChangeStatus({ user, close, refresh }) {
-  const [reason, setReason] = useState(''),
+function ChangeStatus({ user, close, refresh, draft }) {
+  const key = user.id + '/' + user.status;
+  const [reason, setReason] = useState(
+      draft.current?.key === key ? draft.current.reason : '',
+    ),
+    [paused, setPaused] = useState(false),
     decision = useDecision();
   const status = user.status === 'active' ? 'suspended' : 'active',
     verb = status === 'suspended' ? 'Khóa tài khoản' : 'Mở khóa tài khoản';
+  if (paused)
+    return h(
+      'p',
+      { role: 'status' },
+      'Một quyết định chưa xác nhận. ',
+      h(
+        'button',
+        {
+          className: 'button button-secondary',
+          onClick: () => setPaused(false),
+        },
+        'Mở lại quyết định',
+      ),
+    );
   return h(
     DecisionDialog,
     {
       title: verb,
       locked: decision.pending,
       onClose: () => {
-        if (decision.uncertain)
-          refresh(
-            'Đã yêu cầu tải lại trạng thái tài khoản. Kiểm tra nhật ký trước khi tạo quyết định khác.',
-          );
-        else close();
+        if (decision.uncertain) setPaused(true);
+        else {
+          draft.current = null;
+          close();
+        }
       },
     },
     h('p', null, user.displayName + ' · ' + user.email),
@@ -89,11 +114,16 @@ function ChangeStatus({ user, close, refresh }) {
             '/admin/users/' + user.id + '/status',
             'PATCH',
             { status, reason, version: user.statusVersion },
-            () => refresh('Đã cập nhật trạng thái tài khoản.'),
-            () =>
+            () => {
+              draft.current = null;
+              refresh('Đã cập nhật trạng thái tài khoản.');
+            },
+            () => {
+              draft.current = { key, reason };
               refresh(
                 'Tài khoản đã thay đổi hoặc có quyết định cần đối soát. Hãy kiểm tra lại nhật ký.',
-              ),
+              );
+            },
           );
         },
       },
@@ -127,11 +157,12 @@ function ChangeStatus({ user, close, refresh }) {
   );
 }
 function Users({ session }) {
+  const draft = useRef(null);
   const [page, setPage] = useState(1),
-    [status, setStatus] = useState(''),
-    [role, setRole] = useState('');
-  const [term, setTerm] = useState(''),
-    [q, setQ] = useState(''),
+    [status, setStatus] = useAdminFilter('users.status', ''),
+    [role, setRole] = useAdminFilter('users.role', '');
+  const [q, setQ] = useAdminFilter('users.q', ''),
+    [term, setTerm] = useState(q),
     [reload, setReload] = useState(0),
     [notice, setNotice] = useState(''),
     [selected, setSelected] = useState(null);
@@ -155,7 +186,11 @@ function Users({ session }) {
   return h(
     'section',
     null,
-    h('h1', null, 'Quản lý tài khoản'),
+    h(PageHeader, {
+      title: 'Quản lý tài khoản',
+      description:
+        'Tra cứu thành viên, quyền truy cập và trạng thái tài khoản.',
+    }),
     h(
       'form',
       {
@@ -186,74 +221,91 @@ function Users({ session }) {
         user: 'Người dùng',
         admin: 'Quản trị viên',
       }),
+      (status || role || q || term) &&
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'ops-reset',
+            onClick: () => {
+              setStatus('');
+              setRole('');
+              setQ('');
+              setTerm('');
+              setPage(1);
+            },
+          },
+          'Xóa bộ lọc',
+        ),
     ),
     notice && h('p', { role: 'status' }, notice),
     h(ListState, { result, retry: () => setReload((v) => v + 1) }),
     result.body?.data?.length > 0 &&
       h(
-        'div',
+        DataTable,
         {
-          className: 'admin-table-wrap',
-          tabIndex: 0,
-          role: 'region',
-          'aria-label': 'Danh sách tài khoản',
+          label: 'Danh sách tài khoản',
+          columns: ['Tài khoản', 'Vai trò', 'Trạng thái', 'Thao tác'],
         },
-        h(
-          'table',
-          null,
+        result.body.data.map((row) =>
           h(
-            'thead',
-            null,
+            'tr',
+            { key: row.id },
             h(
-              'tr',
+              'td',
               null,
-              ['Tài khoản', 'Vai trò', 'Trạng thái', 'Thao tác'].map((text) =>
-                h('th', { scope: 'col', key: text }, text),
-              ),
-            ),
-          ),
-          h(
-            'tbody',
-            null,
-            result.body.data.map((row) =>
               h(
-                'tr',
-                { key: row.id },
+                'div',
+                { className: 'ops-directory-name' },
                 h(
-                  'td',
+                  'span',
+                  { className: 'ops-avatar', 'aria-hidden': true },
+                  row.displayName.slice(0, 1),
+                ),
+                h(
+                  'div',
                   null,
                   h('strong', null, row.displayName),
                   h('small', null, row.email),
                 ),
+              ),
+            ),
+            h(
+              'td',
+              null,
+              row.role === 'admin' ? 'Quản trị viên' : 'Người dùng',
+            ),
+            h(
+              'td',
+              null,
+              h(
+                Status,
+                { tone: row.status === 'active' ? 'good' : 'warn' },
+                statusNames[row.status],
+              ),
+            ),
+            h(
+              'td',
+              null,
+              row.role === 'user' &&
                 h(
-                  'td',
-                  null,
-                  row.role === 'admin' ? 'Quản trị viên' : 'Người dùng',
+                  'button',
+                  {
+                    className: 'button button-secondary',
+                    disabled: Boolean(selected),
+                    onClick: () => setSelected(row),
+                  },
+                  row.status === 'active'
+                    ? 'Khóa tài khoản'
+                    : 'Mở khóa tài khoản',
                 ),
-                h('td', null, statusNames[row.status]),
-                h(
-                  'td',
-                  null,
-                  row.role === 'user' &&
-                    h(
-                      'button',
-                      {
-                        className: 'button button-secondary',
-                        onClick: () => setSelected(row),
-                      },
-                      row.status === 'active'
-                        ? 'Khóa tài khoản'
-                        : 'Mở khóa tài khoản',
-                    ),
-                  h(
-                    Link,
-                    {
-                      className: 'text-link',
-                      href: '/admin/audit-logs?targetId=' + row.id,
-                    },
-                    'Xem nhật ký',
-                  ),
-                ),
+              h(
+                Link,
+                {
+                  className: 'text-link',
+                  href: '/admin/audit-logs?targetId=' + row.id,
+                },
+                'Xem nhật ký',
               ),
             ),
           ),
@@ -263,6 +315,7 @@ function Users({ session }) {
     selected &&
       h(ChangeStatus, {
         user: selected,
+        draft,
         close: () => setSelected(null),
         refresh,
       }),
@@ -290,7 +343,10 @@ function Audit({ session, search }) {
   return h(
     'section',
     null,
-    h('h1', null, 'Nhật ký quản trị'),
+    h(PageHeader, {
+      title: 'Nhật ký quản trị',
+      description: 'Tra cứu quyết định, kết quả áp dụng và lịch sử đối soát.',
+    }),
     targetId &&
       h(
         'p',
@@ -334,36 +390,53 @@ function Audit({ session, search }) {
       ),
     ),
     h(ListState, { result, retry: () => setReload((v) => v + 1) }),
-    result.body?.data?.map((row) =>
+    result.body?.data?.length > 0 &&
       h(
-        'article',
-        { key: row.auditId, className: 'report-row' },
-        h(
-          'header',
-          null,
+        DataTable,
+        {
+          label: 'Sự kiện quản trị',
+          columns: ['Quyết định', 'Đối tượng', 'Kết quả', 'Thời điểm'],
+        },
+        result.body.data.map((row) =>
           h(
-            'h2',
-            null,
-            actionNames[row.action] + ' · ' + statusNames[row.outcome],
+            'tr',
+            { key: row.auditId },
+            h(
+              'th',
+              { scope: 'row' },
+              actionNames[row.action] || row.action,
+              h(
+                Detail,
+                { label: row.reason || 'Chi tiết quyết định' },
+                h('p', null, state(row.before) + ' → ' + state(row.after)),
+                h('p', null, 'Mã quản trị viên ' + row.actorId),
+                row.reconciledAt &&
+                  h('p', null, 'Đã đối soát ' + date(row.reconciledAt)),
+              ),
+            ),
+            h(
+              'td',
+              null,
+              targets[row.targetType],
+              h('small', null, row.targetId),
+            ),
+            h(
+              'td',
+              null,
+              h(
+                Status,
+                { tone: row.outcome === 'applied' ? 'good' : 'warn' },
+                statusNames[row.outcome],
+              ),
+            ),
+            h(
+              'td',
+              null,
+              h('time', { dateTime: row.createdAt }, date(row.createdAt)),
+            ),
           ),
-          h('time', { dateTime: row.createdAt }, date(row.createdAt)),
         ),
-        h('p', null, row.reason),
-        h('p', null, state(row.before) + ' → ' + state(row.after)),
-        h(
-          'small',
-          null,
-          'Quản trị viên ' +
-            row.actorId +
-            ' · ' +
-            targets[row.targetType] +
-            ' ' +
-            row.targetId,
-        ),
-        row.reconciledAt &&
-          h('p', null, 'Đã đối soát ' + date(row.reconciledAt)),
       ),
-    ),
     h(Pages, { meta: result.body?.meta, change: setPage }),
   );
 }
@@ -378,25 +451,10 @@ const screens = {
   adminIngredients: AdminCatalog,
   moderationQueue: AdminReports,
 };
-export function AdminWorkspace({ page, search, session }) {
+export function AdminWorkspace({ page, search, session, filters }) {
   return h(
-    'div',
-    { className: 'admin-workspace' },
-    h(
-      'nav',
-      { 'aria-label': 'Quản trị' },
-      adminRoutes.map((r) =>
-        h(
-          Link,
-          {
-            key: r.id,
-            href: r.pattern,
-            'aria-current': r.id === page ? 'page' : undefined,
-          },
-          r.title,
-        ),
-      ),
-    ),
+    FilterContext.Provider,
+    { value: filters },
     h(screens[page], { key: page, page, session, search }),
   );
 }

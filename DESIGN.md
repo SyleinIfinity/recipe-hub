@@ -172,3 +172,14 @@ Thư viện và kế hoạch nấu ăn dùng chung điều hướng. Trên deskt
 - **Thực đơn tuần.** Lịch desktop có bảy cột ngày và bốn hàng bữa. Ở màn hình hẹp, chọn ngày để xem các bữa trong ngày đó. Thêm hoặc sửa từng lượt món trong dialog, sau đó lưu toàn tuần. Khi xung đột, lịch vẫn hiển thị bản đang soạn bên cạnh lựa chọn kiểm tra bản máy chủ.
 - **Đi chợ.** Thư viện tách danh sách đang dùng và đã lưu trữ. Trong danh sách, checkbox, số lượng và nhóm hàng phục vụ thao tác một tay. Tiến độ dùng số mục đã mua trên tổng số mục. Biểu mẫu thêm hàng và bản xem trước đồng bộ chỉ mở khi cần.
 - **Thông báo.** Đặt liên kết cài đặt cạnh tiêu đề và bộ lọc chưa đọc cạnh bộ lọc tất cả. Mỗi dòng có loại sự kiện, thời gian và nhãn chữ cho trạng thái đọc. Chỉ hiện liên kết đích khi API xác nhận người nhận còn quyền.
+
+## Không gian quản trị
+
+Quản trị viên dùng thanh bên rộng 15rem, với bốn nhóm điều hướng theo công việc. Thanh trên hiển thị đường dẫn trang, danh tính do máy chủ xác nhận và thao tác đăng xuất. “Xem website” mở trang chủ trong cùng phiên. Trên website, quản trị viên có thêm mục “Quản trị hệ thống” trong menu tài khoản. Cổng đăng nhập dùng cùng màu nền và nhận diện quản trị.
+
+- Nền xanh rừng dành cho điều hướng. Nền trung tính ấm và mặt bảng trắng làm nổi nội dung. Terracotta dành cho hành động chính. Nhãn trạng thái luôn có chữ. Thao tác xóa có đường viền riêng và cần xác nhận.
+- Bốn chỉ số đầu trang dẫn đến màn hình tác nghiệp. Dashboard hiển thị thời điểm đọc số liệu hiện tại. Biểu đồ thời gian thể hiện tối đa 12 kỳ gần nhất có sự kiện từ API, kèm bảng để đọc tất cả các kỳ. Số món theo danh mục xuất hiện cạnh từng thanh.
+- Bảng quản lý dùng tiêu đề cột và hàng. Điểm đánh giá có giá trị số trên năm. Nội dung dài, mã tài nguyên và lịch sử đối soát có thể mở ngay tại hàng liên quan. Biểu mẫu quyết định luôn đặt lý do cạnh thao tác xác nhận.
+- Từ 900px trở xuống, nút điều hướng mở hộp thoại native, hỗ trợ Escape và trả focus về nút mở. Trên điện thoại, bảng có vùng cuộn ngang riêng và hướng dẫn cuộn. Trạng thái đã chọn trong điều hướng có cả chỉ báo trực quan và `aria-current`.
+
+[Bộ ảnh quản trị trước và sau WO12](docs/screenshots/README.md#không-gian-quản-trị-wo12)
