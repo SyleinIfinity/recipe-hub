@@ -54,6 +54,7 @@ export function MobileDrawer({
   triggerRef,
   pathname,
   authenticated,
+  adminEntry,
 }) {
   const dialog = useRef(null);
   useEffect(() => {
@@ -109,6 +110,12 @@ export function MobileDrawer({
       h(IconButton, { label: 'Đóng menu', icon: 'close', onClick: onClose }),
     ),
     h(Navigation, { pathname, onNavigate: onClose }),
+    adminEntry &&
+      h(
+        Link,
+        { href: adminEntry, className: 'text-link', onClick: onClose },
+        'Quản trị hệ thống',
+      ),
     authenticated &&
       h(
         Link,
@@ -117,7 +124,7 @@ export function MobileDrawer({
       ),
   );
 }
-function AccountDisplay({ auth, logout, logoutPending }) {
+function AccountDisplay({ auth, logout, logoutPending, adminEntry }) {
   const [open, setOpen] = useState(false);
   const pinned = useRef(false);
   const group = useRef(null);
@@ -219,6 +226,13 @@ function AccountDisplay({ auth, logout, logoutPending }) {
         h(Icon, { name: 'book', size: 18 }),
         'Công thức của tôi',
       ),
+      auth.body.data.role === 'admin' &&
+        h(
+          Link,
+          { href: adminEntry || '/admin', onClick: close },
+          h(Icon, { name: 'grid', size: 18 }),
+          'Quản trị hệ thống',
+        ),
       h(
         'button',
         { type: 'button', disabled: logoutPending, onClick: logout },
@@ -281,6 +295,7 @@ export function AuthShell({ children }) {
   );
 }
 export function KitchenShell({
+  adminEntry,
   children,
   pathname,
   locationKey,
@@ -322,6 +337,7 @@ export function KitchenShell({
               count: unread,
             }),
           h(AccountDisplay, {
+            adminEntry,
             key: locationKey + sessionRevision,
             auth,
             logout,
@@ -341,6 +357,7 @@ export function KitchenShell({
       ),
     ),
     h(MobileDrawer, {
+      adminEntry: auth.body?.data?.role === 'admin' ? adminEntry : null,
       authenticated: auth.status === 'ready',
       open,
       onClose: close,

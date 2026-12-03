@@ -6,6 +6,7 @@ import './styles/layout.css';
 import './styles/account.css';
 import './styles/discovery.css';
 import './styles/editor.css';
+import './styles/admin.css';
 import { ErrorBoundary } from './components/ErrorBoundary.js';
 
 createRoot(document.getElementById('root')).render(

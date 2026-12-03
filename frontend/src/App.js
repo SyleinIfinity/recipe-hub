@@ -2,6 +2,7 @@ import {
   createElement as h,
   Fragment,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -12,6 +13,7 @@ import { Shopping } from './features/cooking/shopping.js';
 import { CollectionLibrary, CollectionDetail } from './features/collections.js';
 import { MyRecipes } from './features/library.js';
 import { EditorScreen } from './features/editor/screens.js';
+import { AdminShell } from './features/admin/shell.js';
 import { AdminWorkspace } from './features/admin/workspace.js';
 import {
   accountRoutes,
@@ -65,6 +67,7 @@ export function App() {
   const previousPath = useRef(pathname);
   const session = useSession();
   const auth = session.auth;
+  const adminFilters = useMemo(() => new Map(), [session.revision]);
   const [notice, announce] = useState('');
   const [logoutPending, setLogoutPending] = useState(false);
   const logoutLock = useRef(false);
@@ -126,6 +129,40 @@ export function App() {
         { replace: true },
       );
   }, [pathname, search, accountRoute, session.status, session.body]);
+  const isAdmin = routeAccess('admin', session) === 'allowed';
+  const userId = session.body?.data?.id;
+  // Tab-local navigation hint. The session and route guard always decide access.
+  const locationKey = 'recipe-hub.admin-location';
+  const adminEntry = (() => {
+    if (!isAdmin || !userId) return '/admin';
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(locationKey));
+      return saved?.owner === userId
+        ? safeAdminReturnPath(saved.path)
+        : '/admin';
+    } catch {
+      return '/admin';
+    }
+  })();
+  useEffect(() => {
+    try {
+      if (isAdmin && userId && accountRoute?.access === 'admin')
+        sessionStorage.setItem(
+          locationKey,
+          JSON.stringify({
+            owner: userId,
+            path: safeAdminReturnPath(pathname + search),
+          }),
+        );
+      else if (
+        ['guest', 'expired', 'authenticated'].includes(session.status) &&
+        !isAdmin
+      )
+        sessionStorage.removeItem(locationKey);
+    } catch {
+      /* Navigation still works when browser storage is disabled. */
+    }
+  }, [session.status, userId, isAdmin, pathname, search, accountRoute]);
   const home = useHomeRecipes(route.page === 'home');
   useEffect(() => {
     document.title = `${accountRoute?.title || { home: 'Góc bếp', explore: 'Khám phá', detail: 'Công thức', profile: 'Hồ sơ', forbidden: 'Không có quyền', notfound: 'Không tìm thấy' }[route.page]} · Recipe Hub`;
@@ -274,6 +311,7 @@ export function App() {
       content =
         routeAccess('admin', session) === 'allowed'
           ? h(AdminWorkspace, {
+              filters: adminFilters,
               key: session.revision,
               session,
               page: route.page,
@@ -320,13 +358,16 @@ export function App() {
     content = h(PersonalWorkspace, { pathname, search }, content);
   }
   return h(
-    pathname === '/admin/login'
-      ? AdminLoginShell
-      : pathname.startsWith('/auth/')
-        ? AuthShell
-        : KitchenShell,
+    accountRoute?.access === 'admin' && isAdmin
+      ? AdminShell
+      : pathname === '/admin/login' || accountRoute?.access === 'admin'
+        ? AdminLoginShell
+        : pathname.startsWith('/auth/')
+          ? AuthShell
+          : KitchenShell,
     {
       pathname,
+      adminEntry,
       locationKey: pathname + search + hash,
       logout: () => logout(),
       logoutPending,
