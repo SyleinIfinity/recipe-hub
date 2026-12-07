@@ -202,27 +202,42 @@ export function MobileDrawer({
 function AccountDisplay({ auth, logout, logoutPending, adminEntry }) {
   const [open, setOpen] = useState(false);
   const pinned = useRef(false);
+  const hoverTimer = useRef(null);
   const group = useRef(null);
   const trigger = useRef(null);
   const id = 'account-navigation';
+  function clearHover() {
+    if (hoverTimer.current) {
+      clearTimeout(hoverTimer.current);
+      hoverTimer.current = null;
+    }
+  }
   function close() {
+    clearHover();
     pinned.current = false;
     setOpen(false);
   }
   useEffect(() => {
-    if (!open) return;
     const outside = (event) => {
       if (!group.current?.contains(event.target)) close();
     };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    return () => {
+      clearHover();
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+    };
+  }, []);
+  useEffect(() => {
+    if (!open) return;
     const escape = (event) => {
       if (event.key !== 'Escape') return;
       close();
       trigger.current?.focus();
     };
-    document.addEventListener('pointerdown', outside);
     document.addEventListener('keydown', escape);
     return () => {
-      document.removeEventListener('pointerdown', outside);
       document.removeEventListener('keydown', escape);
     };
   }, [open]);
@@ -244,10 +259,13 @@ function AccountDisplay({ auth, logout, logoutPending, adminEntry }) {
         if (
           event.pointerType === 'mouse' &&
           window.matchMedia?.('(hover: hover)').matches
-        )
-          setOpen(true);
+        ) {
+          clearHover();
+          hoverTimer.current = setTimeout(() => setOpen(true), 120);
+        }
       },
       onPointerLeave() {
+        clearHover();
         if (
           !pinned.current &&
           !group.current?.querySelector('nav')?.contains(document.activeElement)
