@@ -403,7 +403,12 @@ test('Community, independent personal libraries and owner replies persist for tw
       reader.getByRole('heading', { name, exact: true }),
     ).toBeVisible();
     await reader.screenshot({ path: screenshotPath('following-1440.png') });
-    await reader.getByRole('link', { name: /^Thông báo/ }).click();
+    await reader.getByRole('button', { name: /^Thông báo/ }).click();
+    const popover = reader.getByRole('dialog', { name: 'Thông báo gần đây' });
+    await expect(
+      popover.getByText('Tác giả bạn theo dõi đã đăng công thức.'),
+    ).toBeVisible();
+    await popover.getByRole('link', { name: 'Xem tất cả thông báo' }).click();
     await expect(
       reader.getByText('Tác giả bạn theo dõi đã đăng công thức.'),
     ).toBeVisible();
@@ -430,9 +435,14 @@ test('Community, independent personal libraries and owner replies persist for tw
     await btn(post, 'Thích').click();
     await expect(btn(post, 'Đã thích')).toHaveAttribute('aria-pressed', 'true');
     await reader.goto('/');
-    await reader.getByText('Công thức nổi bật', { exact: true }).click();
+    const featured = reader.locator(
+      'section[aria-labelledby="featured-recipes"]',
+    );
     await expect(
-      reader.locator('details[open]').getByRole('link', { name, exact: true }),
+      featured.getByRole('heading', { name: 'Công thức nổi bật', exact: true }),
+    ).toBeVisible();
+    await expect(
+      featured.getByRole('link', { name, exact: true }),
     ).toBeVisible();
     await reader.goto(feed);
     await expect(btn(post, 'Đã thích')).toHaveAttribute('aria-pressed', 'true');
@@ -703,7 +713,10 @@ test('Collections persist order, share only visible recipes and revoke the share
       }),
     );
   }
-  await page.getByRole('link', { name: 'Bộ sưu tập', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: 'Không gian nấu ăn' })
+    .getByRole('link', { name: 'Bộ sưu tập', exact: true })
+    .click();
   await expect(
     page.getByRole('heading', { name: 'Tạo bộ sưu tập đầu tiên' }),
   ).toBeVisible();
@@ -728,8 +741,14 @@ test('Collections persist order, share only visible recipes and revoke the share
   await btn(createDialog, 'Tạo bộ sưu tập').click();
   await expect(btn(createDialog, 'Kiểm tra yêu cầu')).toBeVisible();
   await btn(createDialog, 'Đóng').click();
-  await page.getByRole('link', { name: 'Thực đơn tuần', exact: true }).click();
-  await page.getByRole('link', { name: 'Bộ sưu tập', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: 'Không gian nấu ăn' })
+    .getByRole('link', { name: 'Thực đơn tuần', exact: true })
+    .click();
+  await page
+    .getByRole('navigation', { name: 'Không gian nấu ăn' })
+    .getByRole('link', { name: 'Bộ sưu tập', exact: true })
+    .click();
   await btn(page, 'Kiểm tra yêu cầu').click();
   await expect.poll(() => createCalls.length).toBe(2);
   expect(createCalls[1]).toEqual(createCalls[0]);
@@ -859,7 +878,10 @@ test('Cooking workspace saves meals, copies a week and resyncs a shopping snapsh
     }),
   ).toHaveText('Công thức1');
   await page.goto('/my/recipes');
-  await page.getByRole('link', { name: 'Thực đơn tuần' }).click();
+  await page
+    .getByRole('navigation', { name: 'Không gian nấu ăn' })
+    .getByRole('link', { name: 'Thực đơn tuần' })
+    .click();
   await page.goto(week);
   const meal = (tab) => btn(tab, 'Sửa Canh bí · Thứ Hai · Bữa tối');
   async function adjust(tab, count) {
@@ -1017,7 +1039,10 @@ test('Recommendation discovery filters real ingredients and time, switches conse
     version: dish.version,
   });
   await page.goto('/recipes');
-  await page.getByRole('link', { name: 'Gợi ý theo nguyên liệu' }).click();
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: 'Gợi ý theo nguyên liệu' })
+    .click();
   async function filter(minutes) {
     await label(page, 'Nguyên liệu đang có').fill('Gừng tươi');
     await label(page, 'Danh mục').selectOption(category.id);

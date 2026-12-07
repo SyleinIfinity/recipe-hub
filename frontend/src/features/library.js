@@ -6,6 +6,7 @@ import { ErrorState, Icon, RecipeImage } from '../components/ui/primitives.js';
 import { RecipePagination } from '../components/ui/RecipePagination.js';
 import { InteractionScope, RecipeActions } from './community/interactions.js';
 import { DecisionDialog, useDecision } from './community/report.js';
+import { WorkspaceEmpty } from '../components/kitchen/PersonalWorkspace.js';
 import { RecipeCard } from './recipes.js';
 
 const emptyMessage = {
@@ -49,7 +50,12 @@ function CloneRecipe({ recipe, refresh }) {
     null,
     h(
       'button',
-      { type: 'button', className: 'text-link', onClick: () => setOpen(true) },
+      {
+        type: 'button',
+        className: 'button button-secondary library-clone-btn',
+        onClick: () => setOpen(true),
+      },
+      h(Icon, { name: 'copy', size: 15 }),
       'Sao chép',
     ),
     notice && h('small', { role: 'status' }, notice),
@@ -219,18 +225,22 @@ export function MyRecipes({ session, search }) {
     });
   } else if (!rows.length) {
     content = h(
-      'div',
-      { className: 'empty-state library-empty' },
-      h(Icon, { name: 'book', size: 32 }),
-      h('h2', null, emptyMessage[tab]),
+      WorkspaceEmpty,
+      {
+        icon:
+          tab === 'saved' ? 'bookmark' : tab === 'favorites' ? 'heart' : 'book',
+        title: emptyMessage[tab],
+        actions: owned
+          ? create
+          : h(
+              Link,
+              { href: '/recipes?view=posts', className: 'button' },
+              'Khám phá cộng đồng',
+            ),
+      },
       owned
-        ? create
-        : h(
-            Link,
-            { href: '/recipes?view=posts', className: 'text-link' },
-            'Khám phá cộng đồng',
-            h(Icon, { name: 'arrow', size: 16 }),
-          ),
+        ? 'Bắt đầu viết công thức mới để lưu trữ hoặc chia sẻ cùng cộng đồng.'
+        : 'Khám phá cộng đồng để lưu lại những món ngon bạn muốn nấu sau.',
     );
   } else if (owned) {
     content = h(
@@ -273,13 +283,19 @@ export function MyRecipes({ session, search }) {
       ),
     );
   }
+  const tabTitles = {
+    published: 'Công thức đã đăng',
+    draft: 'Bản nháp',
+    saved: 'Công thức đã lưu',
+    favorites: 'Món yêu thích',
+  };
   return h(
     'section',
     { className: 'drafts-page library-page' },
     h(
       'header',
       { className: 'drafts-heading' },
-      h('h1', null, 'Công thức của tôi'),
+      h('h1', null, tabTitles[tab] || 'Công thức của tôi'),
       !(owned && valid && !meta.total) && create,
     ),
     valid &&

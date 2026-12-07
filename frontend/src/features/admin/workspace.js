@@ -212,7 +212,6 @@ function Users({ session }) {
           onChange: (e) => setTerm(e.target.value),
         }),
       ),
-      h('button', { className: 'button button-secondary' }, 'Tìm tài khoản'),
       filter('Trạng thái', status, (v) => change(setStatus, v), {
         active: 'Hoạt động',
         suspended: 'Đã khóa',
@@ -221,6 +220,7 @@ function Users({ session }) {
         user: 'Người dùng',
         admin: 'Quản trị viên',
       }),
+      h('button', { className: 'button button-secondary' }, 'Tìm tài khoản'),
       (status || role || q || term) &&
         h(
           'button',
@@ -418,7 +418,7 @@ function Audit({ session, search }) {
               'td',
               null,
               targets[row.targetType],
-              h('small', null, row.targetId),
+              h('code', { className: 'ops-id' }, row.targetId),
             ),
             h(
               'td',

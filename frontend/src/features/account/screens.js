@@ -598,10 +598,27 @@ export function AccountScreen({
                         label: 'Múi giờ',
                         required: true,
                         value: user.preferences.timezone,
+                        list: 'common-timezones',
                         maxLength: 100,
                         error: form.errors.timezone,
-                        help: 'Ví dụ Asia/Ho_Chi_Minh.',
+                        help: 'Chọn từ danh sách gợi ý hoặc nhập mã IANA (ví dụ Asia/Ho_Chi_Minh).',
                       }),
+                      h(
+                        'datalist',
+                        { key: 'tz-list', id: 'common-timezones' },
+                        [
+                          'Asia/Ho_Chi_Minh',
+                          'Asia/Bangkok',
+                          'Asia/Singapore',
+                          'Asia/Tokyo',
+                          'Asia/Seoul',
+                          'UTC',
+                          'Europe/London',
+                          'America/New_York',
+                          'America/Los_Angeles',
+                          'Australia/Sydney',
+                        ].map((tz) => h('option', { key: tz, value: tz })),
+                      ),
                       h(
                         'h2',
                         { key: 'cooking', className: 'form-section-heading' },
@@ -612,11 +629,19 @@ export function AccountScreen({
                         {
                           key: 'food-toggle',
                           type: 'button',
-                          className: 'button button-secondary',
+                          className: 'button button-secondary accordion-toggle',
                           'aria-expanded': foodOpen,
                           onClick: () => setFoodOpen(!foodOpen),
                         },
-                        'Khẩu vị và nguyên liệu',
+                        h('span', null, 'Khẩu vị và nguyên liệu'),
+                        h(
+                          'span',
+                          {
+                            className: 'accordion-chevron',
+                            'aria-hidden': true,
+                          },
+                          h(Icon, { name: 'chevronDown', size: 17 }),
+                        ),
                       ),
                       foodOpen &&
                         h(FoodPreferences, {

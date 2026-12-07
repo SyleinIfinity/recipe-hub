@@ -3,6 +3,8 @@ import globals from 'globals';
 export default [
   {
     ignores: [
+      '.agent/**',
+      '.agents/**',
       '**/dist/**',
       '**/coverage/**',
       'playwright-report/**',

@@ -30,8 +30,7 @@
   background: var(--rh-color-sage-tint);
   color: var(--rh-color-sage);
   border-radius: var(--rh-radius-control);
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  text-decoration: none;
 }
 .inbox-toolbar a span {
   font-variant-numeric: tabular-nums;

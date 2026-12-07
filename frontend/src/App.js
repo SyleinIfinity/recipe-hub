@@ -49,7 +49,12 @@ import { PersonalWorkspace } from './components/kitchen/PersonalWorkspace.js';
 import { InteractionSession } from './features/community/interactions.js';
 import { NetworkWorkspace } from './features/community/network.js';
 import { Explore } from './features/search.js';
-import { RecipeDetail, PublicProfile, PageError } from './features/recipes.js';
+import {
+  RecipeDetail,
+  CommunityPostDetail,
+  PublicProfile,
+  PageError,
+} from './features/recipes.js';
 
 export function App() {
   const { pathname, search, hash } = useLocation();
@@ -165,7 +170,7 @@ export function App() {
   }, [session.status, userId, isAdmin, pathname, search, accountRoute]);
   const home = useHomeRecipes(route.page === 'home');
   useEffect(() => {
-    document.title = `${accountRoute?.title || { home: 'Góc bếp', explore: 'Khám phá', detail: 'Công thức', profile: 'Hồ sơ', forbidden: 'Không có quyền', notfound: 'Không tìm thấy' }[route.page]} · Recipe Hub`;
+    document.title = `${accountRoute?.title || { home: 'Góc bếp', explore: 'Khám phá', detail: 'Công thức', postDetail: 'Bài viết cộng đồng', profile: 'Hồ sơ', forbidden: 'Không có quyền', notfound: 'Không tìm thấy' }[route.page]} · Recipe Hub`;
     if (previousPath.current !== pathname)
       document.getElementById('main')?.focus({ preventScroll: true });
     previousPath.current = pathname;
@@ -195,6 +200,13 @@ export function App() {
       break;
     case 'detail':
       content = h(RecipeDetail, {
+        key: route.value,
+        slug: route.value,
+        session,
+      });
+      break;
+    case 'postDetail':
+      content = h(CommunityPostDetail, {
         key: route.value,
         slug: route.value,
         session,

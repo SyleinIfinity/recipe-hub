@@ -327,6 +327,11 @@ test('WO12 admin login, direct routes and responsive workspace', async ({
       name: 'Quản trị hệ thống',
       exact: true,
     });
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Điều hướng tài khoản' })
+        .getByRole('link', { name: 'Quản trị hệ thống', exact: true }),
+    ).toHaveCount(1);
     await expect(entry).toHaveAttribute('href', '/admin/users');
     await entry.click();
     await expect(page.getByLabel('Vai trò', { exact: true })).toHaveValue(

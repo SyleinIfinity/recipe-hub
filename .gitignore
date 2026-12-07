@@ -27,3 +27,7 @@ dump/
 .impeccable
 .vercel/
 !backend/.env.production.example
+
+# AI Agent local configuration and skills
+/.agent/
+/.agents/

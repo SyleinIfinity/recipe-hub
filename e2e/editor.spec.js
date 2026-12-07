@@ -61,7 +61,7 @@ async function login(page, u) {
   await page.getByLabel('Mật khẩu *', { exact: true }).fill(u.password);
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   await expect(
-    page.getByRole('heading', { name: 'Công thức của tôi', exact: true }),
+    page.getByRole('heading', { name: 'Bản nháp', exact: true }),
   ).toBeVisible();
 }
 async function create(page, title = 'Canh rau của tôi') {

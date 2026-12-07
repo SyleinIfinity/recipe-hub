@@ -2,6 +2,10 @@ import { createElement as h, useState } from 'react';
 import { Link } from '../../app/router.js';
 import { useRead } from '../../services/api.js';
 import {
+  WorkspaceEmpty,
+  WorkspaceHeader,
+} from '../../components/kitchen/PersonalWorkspace.js';
+import {
   RecipeCard,
   difficulties,
 } from '../../components/kitchen/RecipeCard.js';
@@ -132,12 +136,18 @@ function Filters({ apply, signed }) {
             )),
       excluded && button('Bỏ loại trừ ' + excluded.name, () => choose(null)),
     ),
-    signed &&
-      field(
-        'Diễn giải ngắn cho món đầu tiên',
-        h('input', { type: 'checkbox', name: 'explain', value: '1' }),
-      ),
-    h('button', { className: 'button' }, 'Tìm món phù hợp'),
+    h(
+      'div',
+      { className: 'recommend-actions' },
+      signed &&
+        h(
+          'label',
+          { className: 'recommend-checkbox' },
+          h('input', { type: 'checkbox', name: 'explain', value: '1' }),
+          h('span', null, 'Diễn giải ngắn cho món đầu tiên'),
+        ),
+      h('button', { type: 'submit', className: 'button' }, 'Tìm món phù hợp'),
+    ),
   );
 }
 function FeedbackHistory({ session, revision, changed }) {
@@ -214,18 +224,27 @@ export function Recommendations({ session }) {
   const job = useOperation(refresh);
   return h(
     'section',
-    { className: 'drafts-page cooking-workspace' },
-    h('h1', null, 'Gợi ý món ăn'),
-    h(Filters, { apply, signed }),
-    signed &&
-      h(
-        'div',
-        { className: 'cook-toolbar' },
-        h(Link, { href: '/account/settings' }, 'Cài đặt cá nhân hóa'),
-        button(history ? 'Ẩn phản hồi' : 'Quản lý phản hồi', () =>
-          show(!history),
+    { className: 'drafts-page cooking-workspace recommendations-page' },
+    h(WorkspaceHeader, {
+      title: 'Gợi ý món ăn',
+      description:
+        'Chọn nguyên liệu sẵn có, thời gian nấu và chế độ ăn để tìm công thức phù hợp nhất.',
+      actions:
+        signed &&
+        h(
+          'div',
+          { className: 'cook-toolbar' },
+          h(
+            Link,
+            { href: '/account/settings', className: 'button button-secondary' },
+            'Cài đặt cá nhân hóa',
+          ),
+          button(history ? 'Ẩn phản hồi' : 'Quản lý phản hồi', () =>
+            show(!history),
+          ),
         ),
-      ),
+    }),
+    h('div', { className: 'recommend-panel' }, h(Filters, { apply, signed })),
     signed &&
       history &&
       h(FeedbackHistory, { session, revision, changed: refresh }),
@@ -241,22 +260,29 @@ export function Recommendations({ session }) {
         ? readState(read, refresh)
         : h(
             'section',
-            null,
+            { className: 'recommend-results' },
             h(
-              'h2',
-              null,
-              read.body.data.personalized ? 'Món gợi ý cho bạn' : 'Món gợi ý',
-            ),
-            h(
-              'p',
-              null,
-              'Đối chiếu theo loại nguyên liệu. Kiểm tra lượng cần dùng và thành phần trong công thức.',
+              'div',
+              { className: 'recommend-results-head' },
+              h(
+                'h2',
+                null,
+                read.body.data.personalized ? 'Món gợi ý cho bạn' : 'Món gợi ý',
+              ),
+              h(
+                'p',
+                { className: 'muted' },
+                'Đối chiếu theo loại nguyên liệu. Kiểm tra lượng cần dùng và thành phần trong công thức.',
+              ),
             ),
             read.body.data.items.length === 0 &&
               h(
-                'p',
-                null,
-                'Chưa có món đáp ứng. Hãy điều chỉnh nguyên liệu hoặc bộ lọc.',
+                WorkspaceEmpty,
+                {
+                  icon: 'spark',
+                  title: 'Chưa có món đáp ứng bộ lọc',
+                },
+                'Hãy bỏ bớt điều kiện loại trừ, mở rộng thời gian nấu hoặc thử nhóm nguyên liệu khác.',
               ),
             h(
               'div',
