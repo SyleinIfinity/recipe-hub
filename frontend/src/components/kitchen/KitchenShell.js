@@ -321,6 +321,13 @@ function AccountDisplay({ auth, logout, logoutPending, adminEntry }) {
         h(Icon, { name: 'book', size: 18 }),
         'Công thức của tôi',
       ),
+      auth.body.data.role === 'admin' &&
+        h(
+          Link,
+          { href: adminEntry || '/admin', onClick: close },
+          h(Icon, { name: 'grid', size: 18 }),
+          'Quản trị hệ thống',
+        ),
       h(
         Link,
         { href: '/my/recipes/new', onClick: close },
