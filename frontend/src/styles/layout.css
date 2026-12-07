@@ -667,6 +667,12 @@ div.form-error,
   display: grid;
   gap: var(--rh-spacing-3);
   align-content: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.footer-col {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .footer-tagline {
   margin: 0;
@@ -715,11 +721,29 @@ div.form-error,
   }
 }
 @media (max-width: 520px) {
+  .header-end {
+    gap: var(--rh-spacing-2);
+  }
   .header-end .account-entry .account-name {
     display: none;
   }
   .header-end .account-entry {
     padding: 6px 8px;
     gap: 4px;
+  }
+}
+@media (max-width: 380px) {
+  .header-inner {
+    gap: 6px;
+  }
+  .brand {
+    gap: 7px;
+  }
+  .brand img {
+    width: 32px;
+    height: 32px;
+  }
+  .brand span {
+    font-size: 1.55rem;
   }
 }

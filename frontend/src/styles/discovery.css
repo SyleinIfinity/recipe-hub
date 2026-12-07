@@ -1,5 +1,6 @@
 .home-page {
   margin-top: -6px;
+  min-width: 0;
 }
 .kitchen-hero {
   overflow: hidden;
@@ -62,6 +63,10 @@
   font: 700 clamp(2.3rem, 4.7vw, 4.4rem)/1.1 var(--rh-font-display);
   margin: 0 0 20px;
 }
+.search-form {
+  max-width: 100%;
+  min-width: 0;
+}
 .search-pill {
   display: flex;
   align-items: center;
@@ -71,6 +76,7 @@
   border-radius: 10px;
   background: var(--rh-color-surface-primary);
   min-width: 0;
+  max-width: 100%;
 }
 .search-pill > svg {
   flex: none;
@@ -115,9 +121,12 @@
 .section-heading h2,
 .results-tools h2 {
   margin: 0;
+  min-width: 0;
 }
 .section-heading .text-link {
   font-size: 0.9rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .recipe-grid {
   display: grid;
@@ -183,6 +192,8 @@
 }
 .recipe-card-body {
   padding: var(--rh-spacing-4) 18px;
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -219,6 +230,9 @@
   align-items: center;
   gap: var(--rh-spacing-3);
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   color: var(--rh-color-text-secondary);
   font-size: 0.82rem;
 }
@@ -950,6 +964,8 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   padding: 8px 16px;
   border: 1px solid var(--rh-color-border-subtle);
   border-radius: var(--rh-radius-pill);
@@ -978,12 +994,17 @@
   display: flex;
   align-items: flex-start;
   gap: var(--rh-spacing-4);
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: var(--rh-spacing-6);
   border: 1px solid var(--rh-color-border-subtle);
   border-radius: var(--rh-radius-card);
   background: var(--rh-color-surface-primary);
   text-decoration: none;
   transition: border-color var(--rh-motion-fast) var(--rh-motion-easing);
+}
+.home-tool-card > div {
+  min-width: 0;
 }
 .home-tool-card:hover {
   border-color: var(--rh-color-action-primary);
