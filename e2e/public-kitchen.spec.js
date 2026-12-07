@@ -432,6 +432,10 @@ test('FE04 search, filters, paging, Back/Forward, detail and profile use real AP
   ).toBeVisible();
   await expect(
     page.getByText('Sơ chế nguyên liệu, nấu chín rồi dùng khi còn ấm.'),
+  ).toHaveCount(0);
+  await page.getByRole('button', { name: /Xem hướng dẫn/i }).click();
+  await expect(
+    page.getByText('Sơ chế nguyên liệu, nấu chín rồi dùng khi còn ấm.'),
   ).toBeVisible();
   await page.locator('.detail-author').getByRole('link').click();
   await expect(

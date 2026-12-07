@@ -128,6 +128,17 @@
   max-width: 62ch;
   line-height: 1.65;
 }
+.post-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.post-detail-btn {
+  min-height: 44px;
+  padding: 6px 14px;
+  font-size: 0.88rem;
+}
 .post-read {
   min-height: 44px;
   gap: 8px;
@@ -443,18 +454,251 @@
   margin-inline-start: 0.5rem;
 }
 
+.notification-disclosure {
+  position: relative;
+}
 .notification-bell {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.25rem;
   min-width: 44px;
   min-height: 44px;
+  padding: 6px;
+  border: 0;
+  border-radius: var(--rh-radius-control);
+  background: transparent;
+  color: var(--rh-color-text-primary);
+  cursor: pointer;
+}
+.notification-bell:hover,
+.notification-bell[aria-expanded='true'] {
+  background: var(--rh-color-state-hover);
+  color: var(--rh-color-action-primary);
+}
+.notification-badge {
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--rh-color-action-primary);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.notification-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  width: min(24.5rem, calc(100vw - 1.5rem));
+  border: 1px solid var(--rh-color-border-subtle);
+  border-radius: var(--rh-radius-card);
+  background: var(--rh-color-surface-primary);
+  box-shadow: 0 14px 36px rgb(40 30 22 / 14%);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.notification-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--rh-color-border-subtle);
+}
+.notification-popover-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.98rem;
+}
+.notification-popover-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--rh-color-sage-tint);
+  color: var(--rh-color-sage);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+.notification-read-all-btn {
+  border: 0;
+  background: transparent;
+  padding: 4px 6px;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--rh-color-link);
+  cursor: pointer;
+}
+.notification-read-all-btn:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.notification-popover-alert {
+  margin: 0;
+  padding: 8px 16px;
+  font-size: 0.82rem;
+  color: var(--rh-color-error);
+  background: #fdf2f0;
+  border-bottom: 1px solid var(--rh-color-border-subtle);
+}
+.notification-popover-body {
+  max-height: 360px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.notification-popover-status,
+.notification-popover-error,
+.notification-popover-empty {
+  padding: 28px 18px;
+  text-align: center;
+  color: var(--rh-color-text-secondary);
+  font-size: 0.88rem;
+}
+.notification-popover-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+.notification-popover-empty p {
+  margin: 4px 0 0;
+  font-weight: 600;
   color: var(--rh-color-text-primary);
 }
-.notification-bell span {
+.notification-popover-empty span {
+  font-size: 0.82rem;
+  max-width: 30ch;
+}
+.notification-popover-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.notification-popover-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 11px;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--rh-color-border-subtle);
+}
+.notification-popover-item:last-child {
+  border-bottom: 0;
+}
+.notification-popover-item.is-unread {
+  background: #faf6ee;
+}
+.notification-popover-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--rh-color-surface-secondary);
+  color: var(--rh-color-text-secondary);
+  flex: none;
+}
+.notification-popover-item.is-unread .notification-popover-icon {
+  background: var(--rh-color-sage-tint);
+  color: var(--rh-color-sage);
+}
+.notification-popover-content {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.notification-popover-text {
+  margin: 0;
+  font-size: 0.87rem;
+  line-height: 1.45;
+  color: var(--rh-color-text-primary);
+}
+.notification-popover-item.is-unread .notification-popover-text {
+  font-weight: 600;
+}
+.notification-popover-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.76rem;
+  color: var(--rh-color-text-secondary);
+}
+.notification-popover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 3px;
+}
+.notification-popover-target,
+.notification-mark-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0;
   font-size: 0.8rem;
-  font-weight: 700;
+  font-weight: 600;
+  color: var(--rh-color-action-primary);
+  text-decoration: none;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.notification-mark-btn {
+  color: var(--rh-color-sage);
+}
+.notification-popover-target:hover,
+.notification-mark-btn:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.notification-unread-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--rh-color-action-primary);
+  margin-top: 6px;
+}
+.notification-popover-foot {
+  padding: 10px 16px;
+  border-top: 1px solid var(--rh-color-border-subtle);
+  background: var(--rh-color-surface-secondary);
+  text-align: center;
+}
+.notification-popover-all {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--rh-color-action-primary);
+  text-decoration: none;
+}
+.notification-popover-all:hover {
+  text-decoration: underline;
+}
+@media (max-width: 520px) {
+  .notification-popover {
+    position: fixed;
+    top: 66px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
 }
 .network-workspace {
   max-width: 68rem;

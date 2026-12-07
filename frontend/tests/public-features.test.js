@@ -11,7 +11,11 @@ import {
 } from '@testing-library/react';
 import { searchQuery } from '../src/services/api.js';
 import { searchQuery as backendQuery } from '../../backend/src/modules/recipes/search.validation.js';
-import { RecipeDetail, PublicProfile } from '../src/features/recipes.js';
+import {
+  CommunityPostDetail,
+  RecipeDetail,
+  PublicProfile,
+} from '../src/features/recipes.js';
 import { Explore } from '../src/features/search.js';
 import { ErrorState } from '../src/components/ui/primitives.js';
 import { App } from '../src/App.js';
@@ -149,6 +153,8 @@ it('PUB-U05 Detail renders category, sorted steps/ingredients and literal text s
       (e) => e.textContent,
     ),
   ).toEqual(['Trước0 g', 'Sauvừa đủ']);
+  expect(container.querySelectorAll('.cooking-steps li').length).toBe(0);
+  fireEvent.click(screen.getByRole('button', { name: /Xem hướng dẫn/i }));
   expect(
     [...container.querySelectorAll('.cooking-steps li')].map(
       (e) => e.textContent,
@@ -157,6 +163,41 @@ it('PUB-U05 Detail renders category, sorted steps/ingredients and literal text s
   expect(container.querySelector('[onerror]')).toBeNull();
   expect(container.querySelector('.detail-author a')).toBeNull();
   expect(screen.queryByText('Chuẩn bị')).toBeNull();
+});
+it('PUB-U05b CommunityPostDetail displays post overview and prominent recipe link without full ingredients or steps', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      response({
+        recipeId: '507f1f77bcf86cd799439012',
+        slug: 'pho-bo-ha-noi',
+        title: 'Phở bò Hà Nội',
+        description: 'Nước dùng trong ngọt thanh từ xương ống ninh 8 tiếng.',
+        author: { id: '507f1f77bcf86cd799439013', displayName: 'Bếp Hà Thành' },
+        publishedAt: '2026-11-30T02:00:00.000Z',
+        prepTimeMinutes: 20,
+        cookTimeMinutes: 90,
+        servings: 4,
+        likesCount: 12,
+        commentsCount: 3,
+        ratingAverage: 4.8,
+        ratingCount: 5,
+        ingredients: [
+          { order: 1, name: 'Xương ống bò', quantity: 1, unit: 'kg' },
+        ],
+        steps: [
+          { order: 1, stepId: 's1', instruction: 'Chần xương qua nước sôi.' },
+        ],
+      }),
+    ),
+  );
+  render(h(CommunityPostDetail, { slug: 'pho-bo-ha-noi' }));
+  await screen.findByRole('heading', { name: 'Phở bò Hà Nội', level: 1 });
+  expect(screen.getByText(/Nước dùng trong ngọt thanh/)).toBeTruthy();
+  const cta = screen.getByRole('link', { name: 'Xem công thức' });
+  expect(cta.getAttribute('href')).toBe('/recipes/pho-bo-ha-noi');
+  expect(screen.queryByText('Xương ống bò')).toBeNull();
+  expect(screen.queryByText('Chần xương qua nước sôi.')).toBeNull();
 });
 it('PUB-U06 Profile renders only public fields and loads public follow and recipe data, with collections on demand', async () => {
   const fetch = vi.fn().mockResolvedValueOnce(

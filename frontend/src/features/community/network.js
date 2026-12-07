@@ -193,18 +193,273 @@ export function useUnreadCount(authenticated, revision) {
   );
   return read.body?.data?.unreadCount ?? null;
 }
-export function NotificationBell({ count: n }) {
+export function NotificationBell({
+  count: n,
+  authenticated = true,
+  sessionRevision = 0,
+}) {
+  const [open, setOpen] = useState(false);
+  const [rev, refresh] = useRefresh();
+  const group = useRef(null);
+  const trigger = useRef(null);
+  const popoverId = 'notification-popover';
+  const action = useMutation(() => {
+    refresh();
+    window.dispatchEvent(new Event(changed));
+  });
+  const read = useRead(
+    open && authenticated ? '/me/notifications?page=1&limit=8' : null,
+    rev,
+    { privateRequest: true, revision: sessionRevision },
+  );
+  const rows = read.body?.data;
+  const meta = read.body?.meta;
+  const hasUnread =
+    n > 0 || (Array.isArray(rows) && rows.some((r) => !r.readAt));
+
+  function close() {
+    setOpen(false);
+  }
+  function toggle() {
+    setOpen((prev) => {
+      if (!prev) refresh();
+      return !prev;
+    });
+  }
+  function handleTargetClick(item) {
+    close();
+    if (!item.readAt) {
+      requestApi('/me/notifications/' + item.notificationId + '/read', {
+        method: 'PATCH',
+      })
+        .then(() => window.dispatchEvent(new Event(changed)))
+        .catch(() => {});
+    }
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    const onOutside = (event) => {
+      if (!group.current?.contains(event.target)) close();
+    };
+    const onEscape = (event) => {
+      if (event.key !== 'Escape') return;
+      close();
+      trigger.current?.focus();
+    };
+    document.addEventListener('pointerdown', onOutside);
+    document.addEventListener('keydown', onEscape);
+    return () => {
+      document.removeEventListener('pointerdown', onOutside);
+      document.removeEventListener('keydown', onEscape);
+    };
+  }, [open]);
+
   return h(
-    Link,
+    'div',
     {
-      href: '/notifications',
-      className: 'notification-bell',
-      'aria-label': Number.isInteger(n)
-        ? 'Thông báo, ' + n + ' chưa đọc'
-        : 'Thông báo',
+      ref: group,
+      className: 'notification-disclosure',
     },
-    h(Icon, { name: 'bell', size: 22 }),
-    n > 0 && h('span', null, n),
+    h(
+      'button',
+      {
+        type: 'button',
+        ref: trigger,
+        className: 'notification-bell',
+        'aria-expanded': open,
+        'aria-controls': popoverId,
+        'aria-haspopup': 'dialog',
+        'aria-label': Number.isInteger(n)
+          ? 'Thông báo, ' + n + ' chưa đọc'
+          : 'Thông báo',
+        onClick: toggle,
+      },
+      h(Icon, { name: 'bell', size: 22 }),
+      n > 0 &&
+        h('span', { className: 'notification-badge' }, n > 99 ? '99+' : n),
+    ),
+    open &&
+      h(
+        'div',
+        {
+          id: popoverId,
+          role: 'dialog',
+          'aria-label': 'Thông báo gần đây',
+          className: 'notification-popover',
+        },
+        h(
+          'div',
+          { className: 'notification-popover-head' },
+          h(
+            'div',
+            { className: 'notification-popover-title' },
+            h('strong', null, 'Thông báo'),
+            n > 0 && h('span', { className: 'notification-popover-count' }, n),
+          ),
+          meta?.cutoff &&
+            hasUnread &&
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'notification-read-all-btn',
+                disabled: action.pending,
+                onClick: () =>
+                  action.submit('/me/notifications/read-all', 'POST', {
+                    cutoff: meta.cutoff,
+                  }),
+              },
+              'Đánh dấu tất cả đã đọc',
+            ),
+        ),
+        action.error &&
+          h(
+            'p',
+            { className: 'notification-popover-alert', role: 'alert' },
+            action.error,
+          ),
+        h(
+          'div',
+          { className: 'notification-popover-body' },
+          read.status === 'loading' &&
+            h(
+              'p',
+              { className: 'notification-popover-status', role: 'status' },
+              'Đang tải thông báo…',
+            ),
+          read.status === 'error' &&
+            h(
+              'div',
+              { className: 'notification-popover-error' },
+              h('p', { role: 'alert' }, read.error),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'button button-secondary',
+                  onClick: refresh,
+                },
+                'Thử lại',
+              ),
+            ),
+          read.status === 'ready' &&
+            Array.isArray(rows) &&
+            rows.length === 0 &&
+            h(
+              'div',
+              { className: 'notification-popover-empty' },
+              h(Icon, { name: 'bell', size: 24 }),
+              h('p', null, 'Bạn chưa có thông báo nào'),
+              h(
+                'span',
+                null,
+                'Hoạt động theo dõi, bình luận và phản hồi sẽ hiển thị tại đây.',
+              ),
+            ),
+          read.status === 'ready' &&
+            Array.isArray(rows) &&
+            rows.length > 0 &&
+            h(
+              'ul',
+              { className: 'notification-popover-list' },
+              rows.map((item) =>
+                h(
+                  'li',
+                  {
+                    key: item.notificationId,
+                    className:
+                      'notification-popover-item ' +
+                      (item.readAt ? 'is-read' : 'is-unread'),
+                  },
+                  h(
+                    'span',
+                    { className: 'notification-popover-icon' },
+                    h(Icon, {
+                      name: eventIcons[item.type] || 'bell',
+                      size: 17,
+                    }),
+                  ),
+                  h(
+                    'div',
+                    { className: 'notification-popover-content' },
+                    h(
+                      'p',
+                      { className: 'notification-popover-text' },
+                      noticeText(item),
+                    ),
+                    h(
+                      'div',
+                      { className: 'notification-popover-meta' },
+                      h(
+                        'time',
+                        { dateTime: item.createdAt },
+                        date.format(new Date(item.createdAt)),
+                      ),
+                      h(
+                        'span',
+                        { className: 'notification-state-label' },
+                        item.readAt ? 'Đã đọc' : 'Chưa đọc',
+                      ),
+                    ),
+                    (item.href || !item.readAt) &&
+                      h(
+                        'div',
+                        { className: 'notification-popover-actions' },
+                        item.href &&
+                          h(
+                            Link,
+                            {
+                              href: item.href,
+                              className: 'notification-popover-target',
+                              onClick: () => handleTargetClick(item),
+                            },
+                            item.type === 'follow'
+                              ? 'Xem tác giả'
+                              : 'Xem công thức',
+                          ),
+                        !item.readAt &&
+                          h(
+                            'button',
+                            {
+                              type: 'button',
+                              className: 'notification-mark-btn',
+                              disabled: action.pending,
+                              onClick: () =>
+                                action.submit(
+                                  '/me/notifications/' +
+                                    item.notificationId +
+                                    '/read',
+                                  'PATCH',
+                                ),
+                            },
+                            'Đánh dấu đã đọc',
+                          ),
+                      ),
+                  ),
+                  !item.readAt &&
+                    h('span', {
+                      className: 'notification-unread-dot',
+                      'aria-hidden': 'true',
+                    }),
+                ),
+              ),
+            ),
+        ),
+        h(
+          'div',
+          { className: 'notification-popover-foot' },
+          h(
+            Link,
+            {
+              href: '/notifications',
+              className: 'notification-popover-all',
+              onClick: close,
+            },
+            'Xem tất cả thông báo',
+          ),
+        ),
+      ),
   );
 }
 export function NetworkWorkspace({ page: screen, session, search }) {

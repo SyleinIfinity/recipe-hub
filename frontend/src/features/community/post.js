@@ -24,7 +24,11 @@ export function RecipePostContent({
 }) {
   const author = recipe.author,
     authorLink = !preview && profileHref(author),
-    href = !preview && recipeHref(recipe);
+    href = !preview && recipeHref(recipe),
+    postHref =
+      !preview && typeof recipe.slug === 'string' && recipe.slug
+        ? '/posts/' + encodeURIComponent(recipe.slug)
+        : href;
   const published =
     recipe.publishedAt && Number.isFinite(Date.parse(recipe.publishedAt));
   const cover = renderImage
@@ -58,12 +62,18 @@ export function RecipePostContent({
       h(
         'div',
         { className: 'post-photo' + (recipe.coverImageUrl ? '' : ' no-cover') },
-        cover,
+        postHref
+          ? h(Link, { href: postHref, className: 'post-photo-link' }, cover)
+          : cover,
       ),
       h(
         'div',
         { className: 'post-copy' },
-        h('h3', null, href ? h(Link, { href }, recipe.title) : recipe.title),
+        h(
+          'h3',
+          null,
+          postHref ? h(Link, { href: postHref }, recipe.title) : recipe.title,
+        ),
         (() => {
           const { intro } = splitAttribution(
             recipe.summary || recipe.description || '',
@@ -90,13 +100,27 @@ export function RecipePostContent({
               difficulties[recipe.difficulty],
             ),
         ),
-        href &&
-          h(
-            Link,
-            { className: 'text-link post-read', href },
-            'Xem công thức',
-            h(Icon, { name: 'forward', size: 16 }),
-          ),
+        h(
+          'div',
+          { className: 'post-cta-row' },
+          postHref &&
+            h(
+              Link,
+              {
+                className: 'button button-secondary post-detail-btn',
+                href: postHref,
+              },
+              h(Icon, { name: 'comment', size: 15 }),
+              'Xem bài viết',
+            ),
+          href &&
+            h(
+              Link,
+              { className: 'text-link post-read', href },
+              'Xem công thức',
+              h(Icon, { name: 'forward', size: 16 }),
+            ),
+        ),
       ),
     ),
   );

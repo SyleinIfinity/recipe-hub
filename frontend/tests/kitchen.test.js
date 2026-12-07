@@ -283,6 +283,11 @@ it('detail and profile read safe DTOs, no fictitious step media', async () => {
   mockAPI();
   window.history.replaceState({}, '', '/recipes/canh-rau-cu');
   const { container } = render(h(App));
+  const expandBtn = await screen.findByRole('button', {
+    name: /Xem hướng dẫn/i,
+  });
+  expect(screen.queryByText('Nấu chín')).toBeNull();
+  fireEvent.click(expandBtn);
   await screen.findByText('Nấu chín');
   expect(container.querySelector('.step-image')).toBeNull();
   fireEvent.click(screen.getByRole('main').querySelector('.detail-author a'));

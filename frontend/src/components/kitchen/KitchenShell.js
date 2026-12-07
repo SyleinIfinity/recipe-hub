@@ -45,7 +45,7 @@ function Navigation({ pathname, authenticated, onNavigate }) {
       href: '/recipes?view=posts',
       label: 'Cộng đồng',
       icon: 'book',
-      active: isPosts,
+      active: isPosts || pathname.startsWith('/posts/'),
     },
     {
       href: '/recommendations',
@@ -518,6 +518,8 @@ export function KitchenShell({
           auth.status === 'ready' &&
             h(NotificationBell, {
               count: unread,
+              authenticated: true,
+              sessionRevision,
             }),
           h(AccountDisplay, {
             adminEntry,

@@ -279,6 +279,15 @@ export const routes = Object.freeze([
     owner: 'FE-04',
   },
   {
+    id: 'postDetail',
+    pattern: '/posts/:slug',
+    screen: 'CommunityPostDetail',
+    access: 'public',
+    feature: 'social',
+    implemented: true,
+    owner: 'Community',
+  },
+  {
     id: 'profile',
     pattern: '/users/:userId',
     screen: 'PublicProfile',
