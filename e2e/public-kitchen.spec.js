@@ -147,12 +147,41 @@ async function ready(page) {
     );
   });
 }
-async function noOverflow(page) {
+async function noOverflow(page, label = '') {
+  const report = await page.evaluate(() => {
+    const iw = innerWidth;
+    const sw = document.documentElement.scrollWidth;
+    const elements =
+      sw > iw
+        ? [...document.querySelectorAll('*')]
+            .filter((e) => {
+              const r = e.getBoundingClientRect();
+              return r.width > 0 && (r.right > iw + 0.5 || r.left < -0.5);
+            })
+            .slice(0, 12)
+            .map((e) => {
+              const r = e.getBoundingClientRect();
+              return {
+                tag: e.tagName,
+                className: String(e.className || ''),
+                left: Math.round(r.left * 10) / 10,
+                right: Math.round(r.right * 10) / 10,
+                width: Math.round(r.width * 10) / 10,
+                text: (e.textContent || '').trim().slice(0, 40),
+              };
+            })
+        : [];
+    return {
+      viewport: `${iw}x${innerHeight}`,
+      scrollWidth: sw,
+      innerWidth: iw,
+      elements,
+    };
+  });
   expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  ).toBe(true);
+    report.scrollWidth,
+    `Horizontal overflow${label ? ` (${label})` : ''} at ${report.viewport}: ${JSON.stringify(report)}`,
+  ).toBeLessThanOrEqual(report.innerWidth);
 }
 async function capture(page, name, fullPage = true) {
   await page.screenshot({
@@ -193,7 +222,7 @@ test('FE04 Home six viewports, real public data, artwork, fonts and console', as
     apiRequests.length = 0;
     await page.goto('/');
     await ready(page);
-    await noOverflow(page);
+    await noOverflow(page, `home-${width}x${height}`);
     expect(
       await page.locator('.kitchen-scene').getAttribute('aria-hidden'),
     ).toBe('true');
@@ -480,7 +509,7 @@ test('FE04 public screens desktop/mobile snapshots and private visibility', asyn
         page.getByRole('heading', { name: heading, level: 1 }),
       ).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
-      await noOverflow(page);
+      await noOverflow(page, `${name}-${width}x${height}`);
       await capture(page, `${name}-${width}x${height}`);
       if (name === 'explore') {
         await expect(page.locator('.recipe-card')).toHaveCount(4);
@@ -646,13 +675,13 @@ test('FE04VR long authenticated name/title, loading and text-spacing reflow', as
         longTitle,
       );
       await page.evaluate(() => document.fonts.ready);
-      await noOverflow(page);
+      await noOverflow(page, `long-text-${width}x${height}`);
       await capture(page, `long-text-${width}x${height}`);
       await page.addStyleTag({
         content:
           'body * {letter-spacing:.12em;word-spacing:.16em;} p {line-height:1.5;margin-bottom:2em;}',
       });
-      await noOverflow(page);
+      await noOverflow(page, `long-text-spaced-${width}x${height}`);
     }
     await page.context().clearCookies();
     await page.setViewportSize({ width: 390, height: 844 });
@@ -805,7 +834,7 @@ test('PUB-E01 FE06 six viewport public screens, privacy, landmarks and forced co
         page.getByRole('heading', { name: heading, level: 1 }),
       ).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
-      await noOverflow(page);
+      await noOverflow(page, `${name}-${width}x${height}`);
       expect(await page.getByRole('heading', { level: 1 }).count()).toBe(1);
       expect(await page.locator('main').textContent()).not.toContain(
         '@example.test',
@@ -1177,7 +1206,7 @@ test('PUB-E04 FE06 inclusive time and long Detail/Profile text at six widths', a
           `long-layout-${name}-${width}.json`,
           JSON.stringify(overflow, null, 2) + '\n',
         );
-        await noOverflow(page);
+        await noOverflow(page, `long-${name}-${width}x${height}`);
         await page.screenshot({
           path: screenshotPath(`long-${name}-${width}.png`),
           fullPage: false,
