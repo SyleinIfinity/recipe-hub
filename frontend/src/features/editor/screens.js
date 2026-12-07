@@ -606,9 +606,13 @@ function RecipeEditor({ initial, session }) {
         'h1',
         null,
         published
-          ? 'Chỉnh sửa công thức'
+          ? values.title?.trim()
+            ? 'Chỉnh sửa: ' + values.title.trim()
+            : 'Chỉnh sửa công thức'
           : server
-            ? 'Quản lý công thức'
+            ? values.title?.trim()
+              ? 'Bản nháp: ' + values.title.trim()
+              : 'Chỉnh sửa bản nháp'
             : 'Tạo công thức',
       ),
       server &&
@@ -825,7 +829,7 @@ function RecipeEditor({ initial, session }) {
             input('description', 'Mô tả', {
               maxLength: 2001,
               multiline: true,
-              help: 'Viết trên một dòng, tối đa 2.000 ký tự.',
+              help: 'Giới thiệu ngắn gọn về món ăn (viết liền một đoạn không xuống dòng, tối đa 2.000 ký tự).',
             }),
             h(
               'div',

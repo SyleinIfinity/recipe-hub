@@ -1,3 +1,4 @@
+import { AttributionNote, splitAttribution } from './attribution.js';
 import { difficulties, RecipeCard } from '../components/kitchen/RecipeCard.js';
 export { difficulties, RecipeCard };
 import { PublicCollections, CollectionPicker } from './collections.js';
@@ -27,7 +28,7 @@ import {
 const scaledDisplay = new Intl.NumberFormat('vi-VN', {
   maximumSignificantDigits: 4,
 });
-export function RecipeGrid({ result, onRetry, emptyTitle }) {
+export function RecipeGrid({ result, onRetry, emptyTitle, emptyAction }) {
   if (result.status === 'loading') return h(Skeleton);
   if (result.status === 'error')
     return h(ErrorState, {
@@ -45,7 +46,7 @@ export function RecipeGrid({ result, onRetry, emptyTitle }) {
           h(RecipeCard, { key: recipe.recipeId, recipe }),
         ),
       )
-    : h(EmptyState, { title: emptyTitle });
+    : h(EmptyState, { title: emptyTitle }, emptyAction);
 }
 export function PageError({ forbidden = false }) {
   return h(
@@ -261,6 +262,7 @@ export function RecipeContent({
 }) {
   const authorHref = !preview && profileHref(r.author);
   const picture = renderImage || ((url) => h(RecipeImage, { url }));
+  const { intro, attribution } = splitAttribution(r.description);
   return h(
     'article',
     {
@@ -285,8 +287,7 @@ export function RecipeContent({
           ? h(Link, { href: authorHref }, r.author.displayName)
           : r.author?.displayName,
       ),
-      r.description &&
-        h('p', { className: 'recipe-description' }, r.description),
+      intro && h('p', { className: 'recipe-description' }, intro),
     ),
     r.coverImageUrl &&
       h('div', { className: 'detail-cover' }, picture(r.coverImageUrl)),
@@ -385,6 +386,7 @@ export function RecipeContent({
           ),
       ),
     ),
+    attribution && h(AttributionNote, { text: attribution }),
   );
 }
 export function PublicProfile({ userId, search, session }) {
@@ -414,49 +416,61 @@ export function PublicProfile({ userId, search, session }) {
     'section',
     { className: 'page-panel public-profile' },
     h(
-      'div',
-      { className: 'public-identity' },
-      user.avatarUrl
-        ? h(
-            'div',
-            { className: 'user-avatar' },
-            h(RecipeImage, { url: user.avatarUrl }),
-          )
-        : h(
-            'span',
-            { className: 'profile-avatar', 'aria-hidden': true },
-            Array.from(user.displayName.trim())[0],
-          ),
+      'header',
+      { className: 'profile-hero-card' },
       h(
         'div',
-        null,
-        h('h1', null, user.displayName),
-        user.createdAt &&
-          Number.isFinite(Date.parse(user.createdAt)) &&
+        { className: 'profile-hero-main' },
+        h(
+          'div',
+          { className: 'public-identity' },
+          user.avatarUrl
+            ? h(
+                'div',
+                { className: 'user-avatar' },
+                h(RecipeImage, { url: user.avatarUrl }),
+              )
+            : h(
+                'span',
+                { className: 'profile-avatar', 'aria-hidden': true },
+                Array.from(user.displayName.trim())[0],
+              ),
           h(
-            'p',
-            { className: 'muted' },
-            'Tham gia từ ' +
-              new Intl.DateTimeFormat('vi-VN', {
-                month: 'long',
-                year: 'numeric',
-              }).format(new Date(user.createdAt)),
+            'div',
+            null,
+            h('h1', null, user.displayName),
+            user.createdAt &&
+              Number.isFinite(Date.parse(user.createdAt)) &&
+              h(
+                'p',
+                { className: 'muted' },
+                'Tham gia từ ' +
+                  new Intl.DateTimeFormat('vi-VN', {
+                    month: 'long',
+                    year: 'numeric',
+                  }).format(new Date(user.createdAt)),
+              ),
+          ),
+        ),
+        user.bio &&
+          h(
+            'section',
+            { className: 'profile-bio' },
+            h('h2', { className: 'sr-only' }, 'Giới thiệu'),
+            h('p', null, user.bio),
           ),
       ),
-    ),
-    user.bio &&
       h(
-        'section',
-        { className: 'profile-bio' },
-        h('h2', null, 'Giới thiệu'),
-        h('p', null, user.bio),
+        'div',
+        { className: 'profile-hero-aside' },
+        h(FollowProfile, {
+          key: userId + String(session?.revision),
+          userId,
+          session,
+        }),
+        h(PublicCollections, { key: userId, userId }),
       ),
-    h(FollowProfile, {
-      key: userId + String(session?.revision),
-      userId,
-      session,
-    }),
-    h(PublicCollections, { key: userId, userId }),
+    ),
     h(AuthorRecipes, { userId, search }),
   );
 }

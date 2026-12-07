@@ -245,32 +245,72 @@ export function NetworkWorkspace({ page: screen, session, search }) {
   return h(
     'section',
     { className: 'page-panel network-workspace' },
-    h('h1', null, 'Công thức từ tác giả đang theo dõi'),
-    h(
-      'nav',
-      { className: 'review-buttons', 'aria-label': 'Nguồn công thức' },
-      h(Link, { href: '/recipes?view=posts' }, 'Cộng đồng'),
-      h(
-        'button',
-        { className: 'button button-secondary', onClick: refresh },
-        'Tải lại',
+    h(WorkspaceHeader, {
+      title: 'Đang theo dõi',
+      description: 'Công thức mới nhất từ các tác giả bạn đã theo dõi.',
+      actions: h(
+        'div',
+        { className: 'following-actions' },
+        h(
+          Link,
+          { href: '/recipes?view=posts', className: 'button button-secondary' },
+          h(Icon, { name: 'book', size: 17 }),
+          'Cộng đồng',
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'button button-secondary',
+            onClick: refresh,
+          },
+          'Tải lại',
+        ),
       ),
-    ),
+    }),
     !valid && h(Link, { href: path }, 'Về trang đầu'),
     state(read, refresh),
     Array.isArray(rows) &&
+      rows.length > 0 &&
       h(
         InteractionScope,
         { session, recipes: rows, onUnavailable: refresh },
-        rows.map((recipe) =>
-          h(RecipePost, { key: recipe.recipeId, recipe, session }),
+        h(
+          'div',
+          { className: 'community-feed' },
+          rows.map((recipe) =>
+            h(RecipePost, { key: recipe.recipeId, recipe, session }),
+          ),
         ),
       ),
     rows?.length === 0 &&
       h(
-        'p',
-        null,
-        'Chưa có công thức. Theo dõi tác giả từ hồ sơ để xem các món mới tại đây.',
+        WorkspaceEmpty,
+        {
+          icon: 'users',
+          title: 'Chưa có công thức từ tác giả đang theo dõi',
+          actions: [
+            h(
+              Link,
+              {
+                key: 'posts',
+                href: '/recipes?view=posts',
+                className: 'button',
+              },
+              'Khám phá cộng đồng',
+            ),
+            h(
+              Link,
+              {
+                key: 'reco',
+                href: '/recommendations',
+                className: 'button button-secondary',
+              },
+              'Gợi ý món ăn',
+            ),
+          ],
+        },
+        'Theo dõi các đầu bếp bạn yêu thích trên trang hồ sơ để cập nhật những món mới nhất của họ tại đây.',
       ),
     meta && h(RecipePagination, { meta, href, label: 'Phân trang bảng tin' }),
   );

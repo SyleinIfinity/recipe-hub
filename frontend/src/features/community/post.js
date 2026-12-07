@@ -1,4 +1,5 @@
 import { createElement as h, Fragment, useState } from 'react';
+import { splitAttribution } from '../attribution.js';
 import { Icon, RecipeImage } from '../../components/ui/primitives.js';
 import { Link } from '../../app/router.js';
 import { profileHref, recipeHref } from '../../services/api.js';
@@ -63,8 +64,12 @@ export function RecipePostContent({
         'div',
         { className: 'post-copy' },
         h('h3', null, href ? h(Link, { href }, recipe.title) : recipe.title),
-        (recipe.summary || recipe.description) &&
-          h('p', null, recipe.summary || recipe.description),
+        (() => {
+          const { intro } = splitAttribution(
+            recipe.summary || recipe.description || '',
+          );
+          return intro && h('p', null, intro);
+        })(),
         h(
           'div',
           { className: 'recipe-meta' },

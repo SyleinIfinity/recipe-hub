@@ -16,6 +16,10 @@ colors:
   border-subtle: '#dcd3c4'
   field-border: '#8f816f'
   error: '#b53e35'
+  ops-forest: '#263d32'
+  ops-paper: '#f6f6f1'
+  ops-surface: '#ffffff'
+  ops-line: '#dadfd6'
 typography:
   display:
     fontFamily: "'Dancing Script', 'Be Vietnam Pro', system-ui, sans-serif"
@@ -119,11 +123,13 @@ Dùng Be Vietnam Pro cho điều hướng, tiêu đề món, biểu mẫu và n�
 
 Ưu tiên máy tính, căn giữa nội dung trong khung tối đa 1280 px.
 
-- **Khung trang.** Dùng header ngang với thương hiệu, điều hướng và mục tài khoản. Khi thu hẹp đến 1024 px, mở điều hướng bằng drawer. Trang chủ dành cảnh bếp cho vùng tìm kiếm và đưa danh sách món lên sớm.
+- **Khung trang.** Dùng header ngang với thương hiệu, điều hướng chính bốn mục công khai (`Trang chủ`, `Khám phá`, `Cộng đồng`, `Gợi ý`) cộng `Theo dõi` khi đăng nhập, và menu tài khoản mở rộng lối vào không gian bếp. Trên màn hình hẹp dưới 520 px, nút tài khoản giữ avatar chữ cái để tránh cắt chữ. Trang công khai và cá nhân dùng footer ba cột (ẩn trên trình soạn thảo tập trung và khu quản trị). Trang chủ hiển thị cảnh bếp, chip lọc nhanh, dải 12 danh mục, công thức mới, công thức nổi bật và lối vào công cụ nấu ăn.
 - **Xác thực.** Đặt tranh bên trái, biểu mẫu tối đa 432 px bên phải. Từ 860 px trở xuống, ẩn tranh và căn giữa biểu mẫu.
 - **Tài khoản.** Đặt điều hướng cạnh hồ sơ, cài đặt và đổi mật khẩu. Trên màn hình nhỏ, các liên kết chuyển lên trên nội dung.
 - **Khám phá.** Đặt bộ lọc bên trái, kết quả bên phải. Hiển thị tên món ở hàng đầu trước khi cuộn. Từ 800 px trở xuống, thu gọn bộ lọc phía trên kết quả.
-- **Đọc công thức.** Mở đầu bằng tên món, tác giả và thông tin nấu. Ghi lượng cạnh từng nguyên liệu, đánh số các bước. Trên điện thoại, nguyên liệu đứng trước cách làm.
+- **Đọc công thức và hồ sơ tác giả.** Mở đầu bằng tên món, tác giả, đoạn giới thiệu ngắn và ảnh bìa; nguồn ảnh/giấy phép bản quyền được tách gọn xuống cuối bài đọc. Tỉ lệ ảnh thẻ món thống nhất `4/3` trên desktop lẫn di động. Khối bình luận và đánh giá dùng biểu tượng sao SVG đồng nhất trong thẻ nền trắng. Hồ sơ công khai dùng thẻ hero hai cột trên desktop thay cho bố cục xếp dọc nhiều đường kẻ.
+- **Theo dõi và Gợi ý.** `/following` và `/recommendations` dùng `WorkspaceHeader`, bảng lọc nền trắng ba cột có thanh hành động căn thẳng hàng, và `WorkspaceEmpty` thống nhất với thư viện cá nhân.
+- **Không gian quản trị.** Token `--ops-*` kế thừa trực tiếp từ `tokens.css`; thanh lọc trên các bảng quản trị đặt nút `Tìm`/`Lọc` thống nhất sau các bộ chọn trạng thái; mã định danh trong nhật ký hiển thị bằng font monospace.
 
 ## Viền, bo góc và độ nổi
 

@@ -529,6 +529,17 @@ export function Explore({ search, session }) {
                 result,
                 onRetry: () => setReload((n) => n + 1),
                 emptyTitle: 'Không tìm thấy công thức phù hợp',
+                emptyAction:
+                  chips.length > 0 &&
+                  h(
+                    Button,
+                    {
+                      className: 'button-secondary',
+                      onClick: () =>
+                        navigate(posts ? '/recipes?view=posts' : '/recipes'),
+                    },
+                    'Xóa bộ lọc và xem tất cả',
+                  ),
               }),
         meta &&
           (page > 1 || page * meta.limit < meta.total) &&

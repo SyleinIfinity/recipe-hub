@@ -323,7 +323,7 @@ it('sidebar contains only implemented destinations; error routes work', async ()
   const nav = screen.getByRole('navigation', { name: 'Chính' });
   expect(
     [...nav.querySelectorAll('a')].map((a) => a.getAttribute('href')),
-  ).toEqual(['/', '/recipes?view=posts']);
+  ).toEqual(['/', '/recipes', '/recipes?view=posts', '/recommendations']);
 });
 
 it('authenticated greeting uses Backend displayName', async () => {

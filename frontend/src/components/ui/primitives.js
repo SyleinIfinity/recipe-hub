@@ -34,16 +34,22 @@ const icons = {
   clock: 'M12 8v5l3 2M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
   leaf: 'M19 3C3 1 0 14 8 19 16 25 24 13 19 3M5 21 16 9',
   user: 'M4 22v-2c0-5 16-5 16 0v2M17 7A5 5 0 1 1 7 7a5 5 0 0 1 10 0',
+  users:
+    'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm13 10v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
   pot: 'M5 10h14v7c0 6-14 6-14 0v-7M3 10h18M10 6h4M2 12v4h3M22 12v4h-3',
+  spark: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z',
+  copy: 'M9 9h11v11H9zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1',
+  chevronDown: 'm6 9 6 6 6-6',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
 };
-export function Icon({ name, size = 24 }) {
+export function Icon({ name, size = 24, filled = false }) {
   return h(
     'svg',
     {
       width: size,
       height: size,
       viewBox: '0 0 24 24',
-      fill: 'none',
+      fill: filled ? 'currentColor' : 'none',
       stroke: 'currentColor',
       strokeWidth: 1.8,
       strokeLinecap: 'round',

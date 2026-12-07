@@ -450,7 +450,7 @@
   gap: 0.25rem;
   min-width: 44px;
   min-height: 44px;
-  color: var(--rh-color-ink);
+  color: var(--rh-color-text-primary);
 }
 .notification-bell span {
   font-size: 0.8rem;
@@ -463,20 +463,4 @@
 .network-workspace nav,
 .follow-profile {
   margin-block: 1rem;
-}
-.notice-row {
-  padding-block: 1rem;
-  border-bottom: 1px solid var(--rh-color-border-subtle);
-  display: flex;
-  align-items: center;
-  gap: 0.5rem 1rem;
-  flex-wrap: wrap;
-}
-.notice-row p {
-  flex-basis: 100%;
-  margin: 0;
-  font-weight: 600;
-}
-.notice-row time {
-  font-size: 0.9rem;
 }
