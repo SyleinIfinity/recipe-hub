@@ -1,23 +1,30 @@
 .ops-shell,
 .admin-auth-shell {
-  --ops-forest: #263d32;
-  --ops-paper: #f6f6f1;
-  --ops-ink: #352a23;
-  --ops-muted: #625f56;
-  --ops-line: #dadfd6;
-  --ops-surface: #fff;
-  --ops-action: #99462d;
+  --ops-forest: var(--rh-color-ops-forest);
+  --ops-paper: var(--rh-color-ops-paper);
+  --ops-ink: var(--rh-color-text-primary);
+  --ops-muted: var(--rh-color-text-secondary);
+  --ops-line: var(--rh-color-ops-line);
+  --ops-surface: var(--rh-color-ops-surface);
+  --ops-action: var(--rh-color-action-primary);
   --ops-nav-divider: #53685a;
   --ops-chart-track: #e8ede3;
   --ops-chart-bar: #557652;
-  --ops-radius-panel: 6px;
-  --ops-radius-control: 5px;
-  --ops-type-meta: 0.78rem;
-  --ops-type-control: 0.82rem;
-  --ops-type-label: 0.85rem;
-  --ops-type-table: 0.88rem;
+  --ops-radius-panel: var(--rh-radius-control);
+  --ops-radius-control: var(--rh-radius-control);
+  --ops-type-meta: var(--rh-font-size-xs);
+  --ops-type-control: var(--rh-font-size-small);
+  --ops-type-label: var(--rh-font-size-small);
+  --ops-type-table: var(--rh-font-size-small);
   background: var(--ops-paper);
   color: var(--ops-ink);
+}
+.ops-id {
+  display: block;
+  margin-top: 2px;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  font-size: var(--rh-font-size-xs);
+  color: var(--ops-muted);
 }
 .ops-shell {
   display: grid;

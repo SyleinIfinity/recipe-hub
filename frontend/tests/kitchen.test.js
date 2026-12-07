@@ -283,6 +283,11 @@ it('detail and profile read safe DTOs, no fictitious step media', async () => {
   mockAPI();
   window.history.replaceState({}, '', '/recipes/canh-rau-cu');
   const { container } = render(h(App));
+  const expandBtn = await screen.findByRole('button', {
+    name: /Xem hướng dẫn/i,
+  });
+  expect(screen.queryByText('Nấu chín')).toBeNull();
+  fireEvent.click(expandBtn);
   await screen.findByText('Nấu chín');
   expect(container.querySelector('.step-image')).toBeNull();
   fireEvent.click(screen.getByRole('main').querySelector('.detail-author a'));
@@ -323,7 +328,7 @@ it('sidebar contains only implemented destinations; error routes work', async ()
   const nav = screen.getByRole('navigation', { name: 'Chính' });
   expect(
     [...nav.querySelectorAll('a')].map((a) => a.getAttribute('href')),
-  ).toEqual(['/', '/recipes?view=posts']);
+  ).toEqual(['/', '/recipes', '/recipes?view=posts', '/recommendations']);
 });
 
 it('authenticated greeting uses Backend displayName', async () => {

@@ -267,6 +267,31 @@
 summary {
   cursor: pointer;
 }
+.checkbox-label,
+.account-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  line-height: 1.5;
+}
+.checkbox-label input[type='checkbox'],
+.account-checkbox input[type='checkbox'] {
+  flex: none;
+  margin-top: 2px;
+}
+.accordion-toggle {
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+}
+.accordion-chevron {
+  display: inline-flex;
+  transition: transform var(--rh-motion-fast) var(--rh-motion-easing);
+}
+.accordion-toggle[aria-expanded='true'] .accordion-chevron {
+  transform: rotate(180deg);
+}
 @media (max-width: 760px) {
   .account-workspace {
     display: block;

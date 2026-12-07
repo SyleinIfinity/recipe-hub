@@ -211,7 +211,6 @@ export function AdminCatalog({ page: route, session }) {
           onChange: (e) => setTerm(e.target.value),
         }),
       ),
-      h('button', { className: 'button button-secondary' }, 'Tìm'),
       h(
         'label',
         null,
@@ -230,6 +229,7 @@ export function AdminCatalog({ page: route, session }) {
           h('option', { value: 'false' }, 'Đã vô hiệu hóa'),
         ),
       ),
+      h('button', { className: 'button button-secondary' }, 'Tìm'),
       (active || term || q) &&
         h(
           'button',

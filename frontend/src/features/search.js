@@ -67,11 +67,6 @@ export function Explore({ search, session }) {
   const { params } = parsed;
   const error = invalidLayout || parsed.error;
   const path = !error && parsed.path;
-  function viewHref(mode) {
-    const next = new URLSearchParams(params);
-    if (mode === 'posts') next.set('view', 'posts');
-    return '/recipes' + (next.size ? '?' + next : '');
-  }
   const [reload, setReload] = useState(0),
     result = useRead(path || null, reload);
   const categories = useCategoryOptions();
@@ -98,12 +93,13 @@ export function Explore({ search, session }) {
     [limit, setLimit] = useState(20),
     [catalogReload, reloadCatalog] = useState(0);
   useEffect(() => {
+    if (term === catalogTerm) return;
     const timer = setTimeout(() => {
       setCatalogTerm(term);
       setLimit(20);
     }, 250);
     return () => clearTimeout(timer);
-  }, [term]);
+  }, [term, catalogTerm]);
   const catalog = useRead(
     '/ingredients?' +
       new URLSearchParams({ q: catalogTerm, limit: String(limit) }),
@@ -243,29 +239,188 @@ export function Explore({ search, session }) {
     sort: params.get('sort') || '-publishedAt',
     limit: params.get('limit') || '20',
   };
+  const filterPanel = h(
+    'details',
+    {
+      className: 'filter-panel',
+      open: posts ? false : expanded,
+      onToggle: (e) => setExpanded(e.currentTarget.open),
+    },
+    h(
+      'summary',
+      null,
+      h(Icon, { name: 'settings', size: 18 }),
+      posts ? 'Lọc bài viết' : 'Bộ lọc',
+    ),
+    h(
+      'form',
+      {
+        onSubmit: (e) => {
+          e.preventDefault();
+          apply();
+        },
+      },
+      field('category', 'Danh mục', {
+        options: [
+          ['', 'Tất cả'],
+          ...(draft.category &&
+          !categories.options.some((c) => c.id === draft.category)
+            ? [[draft.category, 'Danh mục đã chọn']]
+            : []),
+          ...categories.options.map((c) => [c.id, c.name]),
+        ],
+      }),
+      categories.controls,
+      field('difficulty', 'Độ khó', {
+        options: [['', 'Tất cả'], ...Object.entries(difficulties)],
+      }),
+      h(
+        'div',
+        { className: 'filter-pair' },
+        field('maxMinutes', 'Tối đa (phút)', {
+          type: 'number',
+          min: 0,
+          max: 2880,
+        }),
+        field('tag', 'Nhãn', { maxLength: 40 }),
+      ),
+      h(
+        'fieldset',
+        { className: 'ingredient-filter' },
+        h('legend', null, 'Nguyên liệu'),
+        h('input', {
+          type: 'search',
+          'aria-label': 'Tìm trong danh mục nguyên liệu',
+          placeholder: 'Tìm nguyên liệu',
+          value: term,
+          maxLength: 100,
+          onChange: (e) => setTerm(e.target.value),
+        }),
+        h(
+          'div',
+          {
+            className: 'ingredient-options',
+            'aria-busy': catalog.status === 'loading',
+          },
+          options.map((o) =>
+            h(
+              'label',
+              { key: o.id },
+              h('input', {
+                type: 'checkbox',
+                checked: selected.includes(o.id),
+                disabled: !selected.includes(o.id) && selected.length >= 20,
+                onChange: (e) =>
+                  selectIngredient(o.id, e.target.checked, o.name),
+              }),
+              o.name,
+            ),
+          ),
+        ),
+        catalog.status === 'loading' &&
+          h('small', { role: 'status' }, 'Đang tải nguyên liệu…'),
+        catalog.status === 'error' &&
+          h(
+            'div',
+            { role: 'alert' },
+            'Chưa tải được nguyên liệu.',
+            h(
+              Button,
+              {
+                className: 'quiet-button',
+                onClick: () => reloadCatalog((n) => n + 1),
+              },
+              'Thử lại nguyên liệu',
+            ),
+          ),
+        catalog.status === 'ready' &&
+          !options.length &&
+          term &&
+          h('small', null, 'Không tìm thấy nguyên liệu.'),
+        options.length === limit &&
+          (limit < 100
+            ? h(
+                Button,
+                {
+                  className: 'quiet-button',
+                  onClick: () => setLimit((n) => Math.min(n + 20, 100)),
+                },
+                'Tải thêm nguyên liệu',
+              )
+            : h('small', null, 'Nhập tên cụ thể hơn để tìm tiếp.')),
+        selected.length > 0 &&
+          h(
+            'div',
+            { className: 'ingredient-selection' },
+            h('small', null, 'Đã chọn ' + selected.map(labelFor).join(', ')),
+            h(Field, {
+              label: 'Cách khớp',
+              name: 'ingredientMatch',
+              value: draft.ingredientMatch || 'all',
+              options: [
+                ['all', 'Có tất cả nguyên liệu'],
+                ['any', 'Có ít nhất một nguyên liệu'],
+              ],
+              onChange: (v) => change('ingredientMatch', v),
+            }),
+            h(
+              Button,
+              {
+                className: 'quiet-button',
+                onClick: () =>
+                  setDraft((old) => ({
+                    ...old,
+                    ingredientIds: '',
+                    ingredientMatch: '',
+                  })),
+              },
+              'Bỏ chọn nguyên liệu',
+            ),
+          ),
+      ),
+      h(Button, { type: 'submit' }, 'Áp dụng bộ lọc'),
+    ),
+  );
   return h(
     'section',
-    { className: 'explore' },
+    {
+      className: posts
+        ? 'explore explore-community'
+        : 'explore explore-discovery',
+    },
     h(
       'header',
       { className: 'explore-heading' },
       h(
         'div',
-        { className: 'community-heading-actions' },
+        { className: 'explore-title-group' },
         h('h1', null, posts ? 'Cộng đồng công thức' : 'Khám phá công thức'),
-        h(Link, { href: '/recommendations' }, 'Gợi ý theo nguyên liệu'),
-        session?.status === 'authenticated' &&
+        h(
+          'p',
+          { className: 'explore-subtitle' },
+          posts
+            ? 'Bài viết mới từ các đầu bếp gia đình — trao đổi, đánh giá và lưu lại cảm hứng nấu ăn.'
+            : 'Tìm kiếm theo nguyên liệu, thời gian nấu, độ khó hoặc duyệt nhanh theo danh mục.',
+        ),
+        !posts &&
           h(
-            Link,
-            { href: '/following', className: 'text-link' },
-            'Đang theo dõi',
-          ),
-        posts &&
-          h(
-            Link,
-            { className: 'text-link', href: '/my/recipes/new' },
-            h(Icon, { name: 'plus', size: 16 }),
-            'Tạo công thức',
+            'div',
+            { className: 'feature-entry-bar' },
+            h(
+              Link,
+              { href: '/recommendations', className: 'feature-entry-pill' },
+              h(Icon, { name: 'spark', size: 16 }),
+              'Gợi ý theo nguyên liệu',
+            ),
+            h(
+              Link,
+              {
+                href: '/recipes?view=posts',
+                className: 'feature-entry-pill subtle',
+              },
+              h(Icon, { name: 'comment', size: 15 }),
+              'Bảng tin cộng đồng',
+            ),
           ),
       ),
       h(SearchForm, {
@@ -275,155 +430,42 @@ export function Explore({ search, session }) {
         onSearch: apply,
       }),
     ),
-    h(
-      'div',
-      { className: 'explore-layout' },
+    !posts &&
+      categories.options.length > 0 &&
       h(
-        'aside',
-        { className: 'filter-aside' },
+        'nav',
+        {
+          className: 'discovery-categories',
+          'aria-label': 'Lọc nhanh theo danh mục',
+        },
         h(
-          'details',
+          'button',
           {
-            className: 'filter-panel',
-            open: expanded,
-            onToggle: (e) => setExpanded(e.currentTarget.open),
+            type: 'button',
+            className: 'category-pill' + (!applied.category ? ' active' : ''),
+            onClick: () => update({ category: '' }),
           },
-          h('summary', null, h(Icon, { name: 'settings', size: 18 }), 'Bộ lọc'),
+          'Tất cả',
+        ),
+        categories.options.map((c) =>
           h(
-            'form',
+            'button',
             {
-              onSubmit: (e) => {
-                e.preventDefault();
-                apply();
-              },
+              key: c.id,
+              type: 'button',
+              className:
+                'category-pill' + (applied.category === c.id ? ' active' : ''),
+              onClick: () =>
+                update({ category: applied.category === c.id ? '' : c.id }),
             },
-            field('category', 'Danh mục', {
-              options: [
-                ['', 'Tất cả'],
-                ...(draft.category &&
-                !categories.options.some((c) => c.id === draft.category)
-                  ? [[draft.category, 'Danh mục đã chọn']]
-                  : []),
-                ...categories.options.map((c) => [c.id, c.name]),
-              ],
-            }),
-            categories.controls,
-            field('difficulty', 'Độ khó', {
-              options: [['', 'Tất cả'], ...Object.entries(difficulties)],
-            }),
-            h(
-              'div',
-              { className: 'filter-pair' },
-              field('maxMinutes', 'Tối đa (phút)', {
-                type: 'number',
-                min: 0,
-                max: 2880,
-              }),
-              field('tag', 'Nhãn', { maxLength: 40 }),
-            ),
-            h(
-              'fieldset',
-              { className: 'ingredient-filter' },
-              h('legend', null, 'Nguyên liệu'),
-              h('input', {
-                type: 'search',
-                'aria-label': 'Tìm trong danh mục nguyên liệu',
-                placeholder: 'Tìm nguyên liệu',
-                value: term,
-                maxLength: 100,
-                onChange: (e) => setTerm(e.target.value),
-              }),
-              h(
-                'div',
-                {
-                  className: 'ingredient-options',
-                  'aria-busy': catalog.status === 'loading',
-                },
-                options.map((o) =>
-                  h(
-                    'label',
-                    { key: o.id },
-                    h('input', {
-                      type: 'checkbox',
-                      checked: selected.includes(o.id),
-                      disabled:
-                        !selected.includes(o.id) && selected.length >= 20,
-                      onChange: (e) =>
-                        selectIngredient(o.id, e.target.checked, o.name),
-                    }),
-                    o.name,
-                  ),
-                ),
-              ),
-              catalog.status === 'loading' &&
-                h('small', { role: 'status' }, 'Đang tải nguyên liệu…'),
-              catalog.status === 'error' &&
-                h(
-                  'div',
-                  { role: 'alert' },
-                  'Chưa tải được nguyên liệu.',
-                  h(
-                    Button,
-                    {
-                      className: 'quiet-button',
-                      onClick: () => reloadCatalog((n) => n + 1),
-                    },
-                    'Thử lại nguyên liệu',
-                  ),
-                ),
-              catalog.status === 'ready' &&
-                !options.length &&
-                term &&
-                h('small', null, 'Không tìm thấy nguyên liệu.'),
-              options.length === limit &&
-                (limit < 100
-                  ? h(
-                      Button,
-                      {
-                        className: 'quiet-button',
-                        onClick: () => setLimit((n) => Math.min(n + 20, 100)),
-                      },
-                      'Tải thêm nguyên liệu',
-                    )
-                  : h('small', null, 'Nhập tên cụ thể hơn để tìm tiếp.')),
-              selected.length > 0 &&
-                h(
-                  'div',
-                  { className: 'ingredient-selection' },
-                  h(
-                    'small',
-                    null,
-                    'Đã chọn ' + selected.map(labelFor).join(', '),
-                  ),
-                  h(Field, {
-                    label: 'Cách khớp',
-                    name: 'ingredientMatch',
-                    value: draft.ingredientMatch || 'all',
-                    options: [
-                      ['all', 'Có tất cả nguyên liệu'],
-                      ['any', 'Có ít nhất một nguyên liệu'],
-                    ],
-                    onChange: (v) => change('ingredientMatch', v),
-                  }),
-                  h(
-                    Button,
-                    {
-                      className: 'quiet-button',
-                      onClick: () =>
-                        setDraft((old) => ({
-                          ...old,
-                          ingredientIds: '',
-                          ingredientMatch: '',
-                        })),
-                    },
-                    'Bỏ chọn nguyên liệu',
-                  ),
-                ),
-            ),
-            h(Button, { type: 'submit' }, 'Áp dụng bộ lọc'),
+            c.name,
           ),
         ),
       ),
+    h(
+      'div',
+      { className: posts ? 'community-layout' : 'explore-layout' },
+      !posts && h('aside', { className: 'filter-aside' }, filterPanel),
       h(
         'div',
         { className: 'explore-results' },
@@ -434,34 +476,12 @@ export function Explore({ search, session }) {
             'h2',
             null,
             Number.isFinite(meta?.total)
-              ? meta.total + ' công thức'
+              ? meta.total + (posts ? ' bài viết' : ' công thức')
               : 'Kết quả',
           ),
           h(
             'div',
             { className: 'view-tools' },
-            h(
-              'nav',
-              { className: 'view-switch', 'aria-label': 'Cách xem công thức' },
-              h(
-                Link,
-                {
-                  href: viewHref('grid'),
-                  'aria-current': !posts ? 'page' : undefined,
-                },
-                h(Icon, { name: 'grid', size: 15 }),
-                'Lưới',
-              ),
-              h(
-                Link,
-                {
-                  href: viewHref('posts'),
-                  'aria-current': posts ? 'page' : undefined,
-                },
-                h(Icon, { name: 'book', size: 16 }),
-                'Bài viết',
-              ),
-            ),
             h(Field, {
               name: 'sort',
               label: 'Sắp xếp',
@@ -529,6 +549,17 @@ export function Explore({ search, session }) {
                 result,
                 onRetry: () => setReload((n) => n + 1),
                 emptyTitle: 'Không tìm thấy công thức phù hợp',
+                emptyAction:
+                  chips.length > 0 &&
+                  h(
+                    Button,
+                    {
+                      className: 'button-secondary',
+                      onClick: () =>
+                        navigate(posts ? '/recipes?view=posts' : '/recipes'),
+                    },
+                    'Xóa bộ lọc và xem tất cả',
+                  ),
               }),
         meta &&
           (page > 1 || page * meta.limit < meta.total) &&
@@ -557,6 +588,60 @@ export function Explore({ search, session }) {
               ),
           ),
       ),
+      posts &&
+        h(
+          'aside',
+          { className: 'community-rail', 'aria-label': 'Hành động cộng đồng' },
+          h(
+            'div',
+            { className: 'community-rail-card community-cta-card' },
+            h('h2', null, 'Chia sẻ món ngon'),
+            h(
+              'p',
+              null,
+              'Đăng công thức nhà làm kèm ảnh từng bước để mọi người cùng thưởng thức.',
+            ),
+            h(
+              Link,
+              { href: '/my/recipes/new', className: 'button' },
+              h(Icon, { name: 'plus', size: 17 }),
+              'Tạo công thức',
+            ),
+          ),
+          h(
+            'div',
+            { className: 'community-rail-card community-links-card' },
+            h('h2', null, 'Lối tắt'),
+            h(
+              'nav',
+              { 'aria-label': 'Khám phá nhanh' },
+              session?.status === 'authenticated' &&
+                h(
+                  Link,
+                  { href: '/following', className: 'rail-action-link' },
+                  h(Icon, { name: 'users', size: 18 }),
+                  'Đang theo dõi',
+                ),
+              h(
+                Link,
+                { href: '/recommendations', className: 'rail-action-link' },
+                h(Icon, { name: 'spark', size: 18 }),
+                'Gợi ý theo nguyên liệu',
+              ),
+              h(
+                Link,
+                { href: '/recipes', className: 'rail-action-link' },
+                h(Icon, { name: 'grid', size: 18 }),
+                'Khám phá lưới công thức',
+              ),
+            ),
+          ),
+          h(
+            'div',
+            { className: 'community-rail-card community-filter-card' },
+            filterPanel,
+          ),
+        ),
     ),
   );
 }

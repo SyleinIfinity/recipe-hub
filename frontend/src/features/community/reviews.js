@@ -1,6 +1,6 @@
 import { createElement as h, useEffect, useId, useRef, useState } from 'react';
 import { requestApi, useRead } from '../../services/api.js';
-import { ErrorState } from '../../components/ui/primitives.js';
+import { ErrorState, Icon } from '../../components/ui/primitives.js';
 import { Link } from '../../app/router.js';
 import { confirmResponse } from '../account/forms.js';
 import '../../styles/reviews.css';
@@ -13,7 +13,11 @@ export function RatingLabel({ summary }) {
   return h(
     'span',
     { className: 'review-score' },
-    h('span', { 'aria-hidden': true }, '★'),
+    h(
+      'span',
+      { className: 'review-star-icon', 'aria-hidden': true },
+      h(Icon, { name: 'star', size: 15, filled: true }),
+    ),
     number.format(summary.averageRating) +
       '/5 · ' +
       summary.ratingCount +
@@ -170,7 +174,11 @@ function ReviewForm({ initial, path, changed, unavailable }) {
               checked: rating === n,
               onChange: () => setRating(n),
             }),
-            h('span', { 'aria-hidden': true }, n <= rating ? '★' : '☆'),
+            h(
+              'span',
+              { className: 'review-star-icon', 'aria-hidden': true },
+              h(Icon, { name: 'star', size: 18, filled: n <= rating }),
+            ),
           ),
         ),
       ),

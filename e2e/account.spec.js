@@ -742,7 +742,7 @@ test('Account disclosure supports hover, pin, keyboard dismissal, links and mobi
   await expect(menu).toBeVisible();
   await trigger.click();
   await menu.hover();
-  await expect(menu.getByRole('link')).toHaveCount(2);
+  await expect(menu.getByRole('link')).toHaveCount(6);
   await expect(menu.getByRole('button')).toHaveCount(1);
   await page.screenshot({ path: screenshotPath('account-dropdown-1440.png') });
   await page.keyboard.press('Escape');

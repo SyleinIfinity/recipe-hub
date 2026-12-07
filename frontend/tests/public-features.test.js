@@ -11,7 +11,11 @@ import {
 } from '@testing-library/react';
 import { searchQuery } from '../src/services/api.js';
 import { searchQuery as backendQuery } from '../../backend/src/modules/recipes/search.validation.js';
-import { RecipeDetail, PublicProfile } from '../src/features/recipes.js';
+import {
+  CommunityPostDetail,
+  RecipeDetail,
+  PublicProfile,
+} from '../src/features/recipes.js';
 import { Explore } from '../src/features/search.js';
 import { ErrorState } from '../src/components/ui/primitives.js';
 import { App } from '../src/App.js';
@@ -149,6 +153,8 @@ it('PUB-U05 Detail renders category, sorted steps/ingredients and literal text s
       (e) => e.textContent,
     ),
   ).toEqual(['Trước0 g', 'Sauvừa đủ']);
+  expect(container.querySelectorAll('.cooking-steps li').length).toBe(0);
+  fireEvent.click(screen.getByRole('button', { name: /Xem hướng dẫn/i }));
   expect(
     [...container.querySelectorAll('.cooking-steps li')].map(
       (e) => e.textContent,
@@ -157,6 +163,41 @@ it('PUB-U05 Detail renders category, sorted steps/ingredients and literal text s
   expect(container.querySelector('[onerror]')).toBeNull();
   expect(container.querySelector('.detail-author a')).toBeNull();
   expect(screen.queryByText('Chuẩn bị')).toBeNull();
+});
+it('PUB-U05b CommunityPostDetail displays post overview and prominent recipe link without full ingredients or steps', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      response({
+        recipeId: '507f1f77bcf86cd799439012',
+        slug: 'pho-bo-ha-noi',
+        title: 'Phở bò Hà Nội',
+        description: 'Nước dùng trong ngọt thanh từ xương ống ninh 8 tiếng.',
+        author: { id: '507f1f77bcf86cd799439013', displayName: 'Bếp Hà Thành' },
+        publishedAt: '2026-11-30T02:00:00.000Z',
+        prepTimeMinutes: 20,
+        cookTimeMinutes: 90,
+        servings: 4,
+        likesCount: 12,
+        commentsCount: 3,
+        ratingAverage: 4.8,
+        ratingCount: 5,
+        ingredients: [
+          { order: 1, name: 'Xương ống bò', quantity: 1, unit: 'kg' },
+        ],
+        steps: [
+          { order: 1, stepId: 's1', instruction: 'Chần xương qua nước sôi.' },
+        ],
+      }),
+    ),
+  );
+  render(h(CommunityPostDetail, { slug: 'pho-bo-ha-noi' }));
+  await screen.findByRole('heading', { name: 'Phở bò Hà Nội', level: 1 });
+  expect(screen.getByText(/Nước dùng trong ngọt thanh/)).toBeTruthy();
+  const cta = screen.getByRole('link', { name: 'Xem công thức' });
+  expect(cta.getAttribute('href')).toBe('/recipes/pho-bo-ha-noi');
+  expect(screen.queryByText('Xương ống bò')).toBeNull();
+  expect(screen.queryByText('Chần xương qua nước sôi.')).toBeNull();
 });
 it('PUB-U06 Profile renders only public fields and loads public follow and recipe data, with collections on demand', async () => {
   const fetch = vi.fn().mockResolvedValueOnce(
@@ -236,6 +277,74 @@ it('PUB-U07 category page2 and ingredient limits expose real supported GETs', as
   expect(
     fetch.mock.calls.some(([url]) => url.includes('ingredients?q=&limit=40')),
   ).toBe(true);
+});
+it('PUB-U07b ingredient limit stays expanded past initial 250ms debounce and resets only when search term changes', async () => {
+  vi.useFakeTimers();
+  try {
+    const fetch = vi.fn(async (url) => {
+      if (url.includes('/categories')) return response([]);
+      if (url.includes('/ingredients')) {
+        const params = new URL('http://local' + url).searchParams;
+        const limit = Number(params.get('limit') || 20);
+        const q = params.get('q') || '';
+        const count = q ? 2 : limit === 40 ? 21 : 20;
+        return response(
+          Array.from({ length: count }, (_, i) => ({
+            id: i.toString(16).padStart(24, '0'),
+            name: (q ? q + ' ' : 'Nguyên liệu ') + i,
+          })),
+        );
+      }
+      return response([]);
+    });
+    vi.stubGlobal('fetch', fetch);
+    render(h(Explore, { search: '' }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Tải thêm nguyên liệu' }),
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(
+      screen.getByRole('checkbox', { name: 'Nguyên liệu 20' }),
+    ).toBeTruthy();
+
+    // Advance past the 250ms debounce window without changing the search term:
+    // limit must NOT reset to 20 and Nguyên liệu 20 must remain visible.
+    await act(async () => {
+      vi.advanceTimersByTime(350);
+      await Promise.resolve();
+    });
+    expect(
+      screen.getByRole('checkbox', { name: 'Nguyên liệu 20' }),
+    ).toBeTruthy();
+    const ingredientUrlsBeforeSearch = fetch.mock.calls
+      .map(([url]) => url)
+      .filter((url) => url.includes('/ingredients'));
+    expect(ingredientUrlsBeforeSearch).toEqual([
+      '/api/v1/ingredients?q=&limit=20',
+      '/api/v1/ingredients?q=&limit=40',
+    ]);
+
+    // Changing the search term must debounce and reset limit back to 20.
+    fireEvent.change(screen.getByPlaceholderText('Tìm nguyên liệu'), {
+      target: { value: 'Hành' },
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(260);
+      await Promise.resolve();
+    });
+    expect(
+      fetch.mock.calls.some(([url]) =>
+        url.includes('/ingredients?q=H%C3%A0nh&limit=20'),
+      ),
+    ).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 it('PUB-U08 invalid enum does not query recipes, preserves keyword for editing', async () => {
   const fetch = vi.fn().mockResolvedValue(response([]));

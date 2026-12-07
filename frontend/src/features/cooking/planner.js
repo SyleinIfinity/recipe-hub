@@ -326,7 +326,7 @@ function WeekEditor({ initial, session }) {
             version: row.version,
             entries: entries.map(entryBody),
           }),
-        locked || (!dirty && row.version !== null),
+        locked || (!dirty && (row.version !== null || !entries.length)),
         true,
       ),
     ),

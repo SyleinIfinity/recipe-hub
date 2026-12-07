@@ -116,5 +116,14 @@
   --rh-color-sage-tint: #e8edde;
   --rh-color-field-border: #8f816f;
   --rh-color-error-tint: #fbebe5;
-  --rh-recipe-image-ratio: 1.9;
+  --rh-color-placeholder: #796f63;
+  --rh-color-ops-forest: #263d32;
+  --rh-color-ops-paper: #f6f6f1;
+  --rh-color-ops-surface: #ffffff;
+  --rh-color-ops-line: #dadfd6;
+  --rh-radius-chip: 14px;
+  --rh-font-size-xs: 0.8125rem;
+  --rh-font-size-md: 0.9375rem;
+  --rh-font-size-display: clamp(2.3rem, 4.7vw, 4.2rem);
+  --rh-recipe-image-ratio: 1.45;
 }

@@ -1,6 +1,16 @@
 .cooking-workspace {
   overflow-wrap: anywhere;
 }
+.recommendations-page {
+  display: grid;
+  gap: var(--rh-spacing-6);
+}
+.recommend-panel {
+  padding: clamp(18px, 2.5vw, 28px);
+  border: 1px solid var(--rh-color-border-subtle);
+  border-radius: var(--rh-radius-card);
+  background: var(--rh-color-surface-primary);
+}
 .cook-fields {
   min-inline-size: 0;
   border: 0;
@@ -9,16 +19,17 @@
 }
 .cook-toolbar {
   display: flex;
-  align-items: end;
-  gap: 0.75rem;
+  align-items: center;
+  gap: var(--rh-spacing-3);
   flex-wrap: wrap;
-  margin-block: 1rem;
 }
 .cooking-workspace label {
   display: grid;
-  gap: 0.3rem;
+  gap: 6px;
+  font-size: var(--rh-font-size-small);
+  font-weight: 600;
 }
-.cooking-workspace input,
+.cooking-workspace input:not([type='checkbox']),
 .cooking-workspace select,
 .decision-dialog select {
   max-width: 100%;
@@ -26,21 +37,76 @@
   border-radius: var(--rh-radius-control);
   background: var(--rh-color-surface-primary);
   color: inherit;
-  padding: 0.5rem;
+  padding: 10px 12px;
   font: inherit;
-}
-.cooking-workspace input[type='number'] {
-  width: 7rem;
+  font-weight: 400;
 }
 .recommend-filters {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-  gap: 1rem;
-  align-items: end;
-  margin: 1.5rem 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--rh-spacing-4) var(--rh-spacing-6);
+  align-items: start;
+  margin: 0;
+}
+.recommend-filters > div {
+  display: grid;
+  gap: var(--rh-spacing-2);
+  align-content: start;
+}
+.recommend-filters .catalog-controls:empty {
+  display: none;
+}
+.recommend-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--rh-spacing-4);
+  padding-top: var(--rh-spacing-4);
+  border-top: 1px solid var(--rh-color-border-subtle);
+}
+.recommend-actions > button {
+  margin-left: auto;
+  width: auto;
+}
+.cooking-workspace .recommend-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.recommend-results {
+  display: grid;
+  gap: var(--rh-spacing-4);
+}
+.recommend-results-head h2 {
+  margin: 0 0 4px;
+}
+.recommend-results-head p {
+  margin: 0;
+  font-size: var(--rh-font-size-small);
 }
 .recommendation-row {
   min-width: 0;
-  padding-bottom: 1rem;
-  border-bottom: 1px solid var(--rh-color-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: var(--rh-spacing-3);
+}
+.following-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--rh-spacing-2);
+  flex-wrap: wrap;
+}
+@media (max-width: 960px) {
+  .recommend-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 620px) {
+  .recommend-filters {
+    grid-template-columns: 1fr;
+  }
 }

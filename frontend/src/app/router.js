@@ -136,6 +136,9 @@ export function matchRoute(pathname) {
   const recipe = /^\/recipes\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(pathname);
   if (recipe && recipe[1].length <= 200)
     return { page: 'detail', value: recipe[1] };
+  const post = /^\/posts\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(pathname);
+  if (post && post[1].length <= 200)
+    return { page: 'postDetail', value: post[1] };
   const profile = /^\/users\/([a-fA-F0-9]{24})$/.exec(pathname);
   if (profile) return { page: 'profile', value: profile[1] };
   return { page: 'notfound' };

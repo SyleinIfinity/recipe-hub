@@ -1,9 +1,13 @@
 /* Navigation, layout and form controls */
 .kitchen-shell,
 .auth-shell {
-  display: block;
+  display: flex;
+  flex-direction: column;
   min-height: 100vh;
   background: var(--rh-color-background);
+}
+.kitchen-shell > .main-content {
+  flex: 1 0 auto;
 }
 body {
   color: var(--rh-color-text-primary);
@@ -475,12 +479,9 @@ div.form-error,
     font-size: 0.82rem;
     padding-inline: var(--rh-spacing-1);
   }
-  .header-end .draft-entry {
-    display: none;
-  }
   .header-end .account-entry {
     padding: 7px 10px;
-    font-size: 0.8rem;
+    font-size: 0.85rem;
   }
   .header-inner > .icon-button {
     border: 0;
@@ -538,11 +539,11 @@ div.form-error,
 }
 .disclosure-chevron {
   display: inline-flex;
-  transform: rotate(90deg);
   flex: none;
+  transition: transform var(--rh-motion-fast) var(--rh-motion-easing);
 }
 .account-entry[aria-expanded='true'] .disclosure-chevron {
-  transform: rotate(-90deg);
+  transform: rotate(180deg);
 }
 .account-popover:not([hidden]) {
   display: grid;
@@ -603,4 +604,122 @@ div.form-error,
 }
 .admin-denied .button {
   margin: 0.4rem 0.6rem 0.4rem 0;
+}
+.account-initial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--rh-radius-pill);
+  background: var(--rh-color-sage-tint);
+  color: var(--rh-color-sage);
+  font-size: var(--rh-font-size-xs);
+  font-weight: 700;
+}
+.drawer-group {
+  margin-top: var(--rh-spacing-6);
+  padding-top: var(--rh-spacing-4);
+  border-top: 1px solid var(--rh-color-border-subtle);
+  display: grid;
+  gap: var(--rh-spacing-1);
+}
+.drawer-heading {
+  margin: 0 0 var(--rh-spacing-2);
+  padding-inline: var(--rh-spacing-3);
+  color: var(--rh-color-text-secondary);
+  font-size: var(--rh-font-size-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.drawer-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--rh-spacing-2);
+  min-height: 44px;
+  padding: var(--rh-spacing-2) var(--rh-spacing-3);
+  border-radius: var(--rh-radius-control);
+  color: var(--rh-color-text-primary);
+  font-weight: 600;
+  font-size: var(--rh-font-size-small);
+  text-decoration: none;
+}
+.drawer-link:hover {
+  background: var(--rh-color-surface-secondary);
+}
+.site-footer {
+  margin-top: auto;
+  border-top: 1px solid var(--rh-color-border-subtle);
+  background: var(--rh-color-surface-primary);
+  color: var(--rh-color-text-secondary);
+}
+.footer-inner {
+  margin-inline: auto;
+  width: min(calc(100% - 2 * var(--rh-page-gutter)), var(--rh-page-width));
+  padding: var(--rh-spacing-12) 0 var(--rh-spacing-8);
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
+  gap: var(--rh-spacing-8);
+}
+.footer-brand {
+  display: grid;
+  gap: var(--rh-spacing-3);
+  align-content: start;
+}
+.footer-tagline {
+  margin: 0;
+  max-width: 34ch;
+  font-size: var(--rh-font-size-small);
+  line-height: 1.6;
+}
+.footer-heading {
+  margin: 0 0 var(--rh-spacing-3);
+  color: var(--rh-color-text-primary);
+  font-size: var(--rh-font-size-small);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.footer-col ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--rh-spacing-2);
+}
+.footer-col a {
+  color: var(--rh-color-text-secondary);
+  font-size: var(--rh-font-size-small);
+  text-decoration: none;
+}
+.footer-col a:hover {
+  color: var(--rh-color-action-primary);
+  text-decoration: underline;
+}
+.footer-bottom {
+  border-top: 1px solid var(--rh-color-border-subtle);
+  padding: var(--rh-spacing-4) var(--rh-page-gutter);
+}
+.footer-bottom p {
+  margin: 0 auto;
+  width: min(100%, var(--rh-page-width));
+  font-size: var(--rh-font-size-xs);
+  color: var(--rh-color-text-secondary);
+}
+@media (max-width: 760px) {
+  .footer-inner {
+    grid-template-columns: 1fr;
+    padding: var(--rh-spacing-8) 0 var(--rh-spacing-6);
+    gap: var(--rh-spacing-6);
+  }
+}
+@media (max-width: 520px) {
+  .header-end .account-entry .account-name {
+    display: none;
+  }
+  .header-end .account-entry {
+    padding: 6px 8px;
+    gap: 4px;
+  }
 }
