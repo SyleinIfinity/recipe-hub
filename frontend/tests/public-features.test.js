@@ -278,6 +278,74 @@ it('PUB-U07 category page2 and ingredient limits expose real supported GETs', as
     fetch.mock.calls.some(([url]) => url.includes('ingredients?q=&limit=40')),
   ).toBe(true);
 });
+it('PUB-U07b ingredient limit stays expanded past initial 250ms debounce and resets only when search term changes', async () => {
+  vi.useFakeTimers();
+  try {
+    const fetch = vi.fn(async (url) => {
+      if (url.includes('/categories')) return response([]);
+      if (url.includes('/ingredients')) {
+        const params = new URL('http://local' + url).searchParams;
+        const limit = Number(params.get('limit') || 20);
+        const q = params.get('q') || '';
+        const count = q ? 2 : limit === 40 ? 21 : 20;
+        return response(
+          Array.from({ length: count }, (_, i) => ({
+            id: i.toString(16).padStart(24, '0'),
+            name: (q ? q + ' ' : 'Nguyên liệu ') + i,
+          })),
+        );
+      }
+      return response([]);
+    });
+    vi.stubGlobal('fetch', fetch);
+    render(h(Explore, { search: '' }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Tải thêm nguyên liệu' }),
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(
+      screen.getByRole('checkbox', { name: 'Nguyên liệu 20' }),
+    ).toBeTruthy();
+
+    // Advance past the 250ms debounce window without changing the search term:
+    // limit must NOT reset to 20 and Nguyên liệu 20 must remain visible.
+    await act(async () => {
+      vi.advanceTimersByTime(350);
+      await Promise.resolve();
+    });
+    expect(
+      screen.getByRole('checkbox', { name: 'Nguyên liệu 20' }),
+    ).toBeTruthy();
+    const ingredientUrlsBeforeSearch = fetch.mock.calls
+      .map(([url]) => url)
+      .filter((url) => url.includes('/ingredients'));
+    expect(ingredientUrlsBeforeSearch).toEqual([
+      '/api/v1/ingredients?q=&limit=20',
+      '/api/v1/ingredients?q=&limit=40',
+    ]);
+
+    // Changing the search term must debounce and reset limit back to 20.
+    fireEvent.change(screen.getByPlaceholderText('Tìm nguyên liệu'), {
+      target: { value: 'Hành' },
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(260);
+      await Promise.resolve();
+    });
+    expect(
+      fetch.mock.calls.some(([url]) =>
+        url.includes('/ingredients?q=H%C3%A0nh&limit=20'),
+      ),
+    ).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
+});
 it('PUB-U08 invalid enum does not query recipes, preserves keyword for editing', async () => {
   const fetch = vi.fn().mockResolvedValue(response([]));
   vi.stubGlobal('fetch', fetch);

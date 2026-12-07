@@ -17,13 +17,38 @@ export function splitAttribution(text) {
   return { intro, attribution };
 }
 
+function linkLabel(rawUrl) {
+  try {
+    const { hostname, pathname } = new URL(rawUrl);
+    const host = hostname.replace(/^www\./i, '').toLowerCase();
+    if (host === 'creativecommons.org') {
+      return pathname.includes('/licenses/')
+        ? 'Xem giấy phép'
+        : 'Creative Commons';
+    }
+    if (host === 'commons.wikimedia.org') return 'Wikimedia Commons';
+    if (host.endsWith('.wikipedia.org') || host === 'wikipedia.org')
+      return 'Wikipedia';
+    if (host === 'unsplash.com') return 'Unsplash';
+    if (host === 'pexels.com') return 'Pexels';
+    if (host === 'pixabay.com') return 'Pixabay';
+    if (host === 'flickr.com') return 'Flickr';
+    return host;
+  } catch {
+    return 'Nguồn ảnh';
+  }
+}
+
 export function AttributionNote({ text }) {
   if (!text) return null;
   const parts = text.split(URL_TOKEN);
   return h(
-    'aside',
-    { className: 'recipe-attribution', 'aria-label': 'Nguồn ảnh và bản quyền' },
-    h('strong', null, 'Nguồn ảnh & bản quyền: '),
+    'footer',
+    {
+      className: 'recipe-attribution',
+      'aria-label': 'Nguồn ảnh và bản quyền',
+    },
+    h('span', { className: 'recipe-attribution-label' }, 'Nguồn ảnh: '),
     parts.map((part, idx) =>
       /^https?:\/\//i.test(part)
         ? h(
@@ -31,13 +56,11 @@ export function AttributionNote({ text }) {
             {
               key: idx,
               href: part,
+              title: part,
               target: '_blank',
               rel: 'noopener noreferrer',
             },
-            part
-              .replace(/^https?:\/\//i, '')
-              .replace(/^www\./i, '')
-              .slice(0, 48) + (part.length > 56 ? '…' : ''),
+            linkLabel(part),
           )
         : part,
     ),

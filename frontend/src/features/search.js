@@ -93,12 +93,13 @@ export function Explore({ search, session }) {
     [limit, setLimit] = useState(20),
     [catalogReload, reloadCatalog] = useState(0);
   useEffect(() => {
+    if (term === catalogTerm) return;
     const timer = setTimeout(() => {
       setCatalogTerm(term);
       setLimit(20);
     }, 250);
     return () => clearTimeout(timer);
-  }, [term]);
+  }, [term, catalogTerm]);
   const catalog = useRead(
     '/ingredients?' +
       new URLSearchParams({ q: catalogTerm, limit: String(limit) }),
