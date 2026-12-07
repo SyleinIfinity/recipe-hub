@@ -41,19 +41,24 @@ const response = (data, status = 200, code = 'UNAUTHENTICATED') => ({
       ? { success: true, data }
       : { success: false, error: { code } },
 });
-function transport({ loggedIn = false, loginError, profileError } = {}) {
+function transport({
+  loggedIn = false,
+  loginError,
+  profileError,
+  account = user,
+} = {}) {
   let authenticated = loggedIn;
   const fetch = vi.fn(async (url, options) => {
     const path = url.replace('/api/v1', '');
     if (path === '/auth/csrf') return response({ csrfToken: 'unit-only-csrf' });
     if (path === '/auth/me')
-      return authenticated ? response(user) : response(null, 401);
+      return authenticated ? response(account) : response(null, 401);
     if (path === '/auth/login') {
       if (loginError) return response(null, 401, 'INVALID_CREDENTIALS');
       authenticated = true;
-      return response(user);
+      return response(account);
     }
-    if (path === '/auth/register') return response(user, 201);
+    if (path === '/auth/register') return response(account, 201);
     if (path === '/auth/logout') {
       authenticated = false;
       return response(null, 204);
@@ -329,4 +334,26 @@ it.each([
 it('admin login keeps a validated audit deep link', () => {
   const path = '/admin/audit-logs?targetId=' + 'a'.repeat(24);
   expect(safeAdminReturnPath(path)).toBe(path);
+});
+it('renders exactly one admin link in the account menu for administrators', async () => {
+  const adminUser = {
+    ...user,
+    displayName: 'Quản trị viên',
+    role: 'admin',
+  };
+  transport({ loggedIn: true, account: adminUser });
+  window.history.replaceState({}, '', '/');
+  render(h(App));
+  const trigger = await screen.findByRole('button', {
+    name: adminUser.displayName,
+  });
+  fireEvent.click(trigger);
+  const nav = screen.getByRole('navigation', {
+    name: 'Điều hướng tài khoản',
+  });
+  const adminLinks = [...nav.querySelectorAll('a')].filter(
+    (link) => link.textContent === 'Quản trị hệ thống',
+  );
+  expect(adminLinks).toHaveLength(1);
+  expect(adminLinks[0].getAttribute('href')).toBe('/admin');
 });
