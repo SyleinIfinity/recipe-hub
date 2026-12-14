@@ -10,7 +10,7 @@
   border: 1px solid var(--rh-color-border-subtle);
   border-radius: var(--rh-radius-panel);
   box-shadow: var(--rh-shadow-soft);
-  min-height: 310px;
+  min-height: 296px;
   display: flex;
   align-items: center;
 }
@@ -124,7 +124,7 @@
   color: var(--rh-color-action-primary);
 }
 .recipe-section {
-  margin-top: 40px;
+  margin-top: 34px;
 }
 .section-heading {
   display: flex;
@@ -225,7 +225,7 @@
   height: calc(100% - 44px);
 }
 .recipe-card-body {
-  padding: 18px 20px;
+  padding: 15px 16px;
   min-width: 0;
   overflow-wrap: anywhere;
   display: flex;
@@ -355,7 +355,7 @@
 }
 .filter-panel select:focus,
 .filter-panel input:focus {
-  outline: none;
+  outline: 2px solid transparent;
   border-color: var(--rh-color-sage);
   box-shadow: 0 0 0 3px var(--rh-color-sage-tint);
 }

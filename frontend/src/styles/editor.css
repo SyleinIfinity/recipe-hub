@@ -72,7 +72,7 @@
 }
 .editor-bar {
   position: sticky;
-  top: 76px;
+  top: 0;
   z-index: 15;
   display: flex;
   justify-content: space-between;
@@ -147,10 +147,10 @@
   color: var(--rh-color-text-primary);
 }
 .editor-page :is(.editor-section, [aria-invalid='true'], #editor-errors) {
-  scroll-margin-top: 156px;
+  scroll-margin-top: 92px;
 }
 .editor-section:focus {
-  outline: none;
+  outline: 3px solid transparent;
 }
 .editor-section {
   position: relative;
@@ -310,7 +310,6 @@
     font-size: 1rem;
   }
   .editor-bar {
-    top: 64px;
     flex-direction: column;
     align-items: stretch;
     gap: 3px;
@@ -331,7 +330,7 @@
     min-height: 40px;
   }
   .editor-page :is(.editor-section, [aria-invalid='true'], #editor-errors) {
-    scroll-margin-top: 168px;
+    scroll-margin-top: 108px;
   }
   .editor-section {
     padding-block: 20px;
@@ -379,8 +378,8 @@
 }
 .live-preview {
   position: sticky;
-  top: 152px;
-  max-height: calc(100dvh - 170px);
+  top: 85px;
+  max-height: calc(100dvh - 104px);
   overflow-y: auto;
   scrollbar-gutter: stable;
   border: 1px solid var(--rh-color-border-subtle);

@@ -13,7 +13,7 @@ body {
   color: var(--rh-color-text-primary);
 }
 main:focus {
-  outline: none;
+  outline: 3px solid transparent;
 }
 .site-header,
 .auth-header {
@@ -41,7 +41,7 @@ main:focus {
 }
 .main-content {
   min-width: 0;
-  padding: 38px 0 72px;
+  padding: 32px 0 64px;
   max-width: none;
 }
 .brand {
@@ -59,7 +59,7 @@ main:focus {
   padding: 6px;
   background: var(--rh-color-action-primary);
   border-radius: 14px 14px 14px 4px;
-  box-shadow: 0 4px 10px rgba(217, 93, 57, 0.28);
+  box-shadow: 0 4px 10px rgba(184, 67, 35, 0.26);
   transition: transform var(--rh-motion-normal) var(--rh-motion-easing);
 }
 .brand:hover img {
@@ -130,7 +130,7 @@ main:focus {
 }
 .header-end .account-entry:hover {
   border-color: var(--rh-color-action-primary);
-  box-shadow: 0 3px 10px rgba(217, 93, 57, 0.12);
+  box-shadow: 0 3px 10px rgba(184, 67, 35, 0.12);
 }
 .header-end .account-entry span {
   overflow: hidden;
@@ -174,7 +174,7 @@ main:focus {
   line-height: 1.4;
   text-decoration: none;
   cursor: pointer;
-  box-shadow: 0 2px 8px rgba(217, 93, 57, 0.2);
+  box-shadow: 0 2px 8px rgba(184, 67, 35, 0.2);
   transition:
     background var(--rh-motion-fast) var(--rh-motion-easing),
     transform var(--rh-motion-fast) var(--rh-motion-easing),
@@ -272,7 +272,7 @@ select:focus,
 textarea:focus {
   border-color: var(--rh-color-sage);
   box-shadow: 0 0 0 3px var(--rh-color-sage-tint);
-  outline: none;
+  outline: 3px solid transparent;
 }
 textarea {
   height: auto;
