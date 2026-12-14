@@ -9,26 +9,31 @@
   align-items: center;
 }
 .view-switch {
-  gap: 2px;
+  gap: 4px;
   background: var(--rh-color-surface-secondary);
-  padding: 3px;
-  border-radius: var(--rh-radius-control);
+  padding: 4px;
+  border-radius: var(--rh-radius-pill);
 }
 .view-switch a {
   display: inline-flex;
   gap: 6px;
   align-items: center;
   min-height: 36px;
-  padding: 5px 10px;
-  border-radius: 6px;
+  padding: 5px 14px;
+  border-radius: var(--rh-radius-pill);
   color: var(--rh-color-text-secondary);
   text-decoration: none;
   font-size: 0.84rem;
   font-weight: 600;
+  transition:
+    background var(--rh-motion-fast) var(--rh-motion-easing),
+    color var(--rh-motion-fast) var(--rh-motion-easing),
+    box-shadow var(--rh-motion-fast) var(--rh-motion-easing);
 }
 .view-switch a[aria-current] {
   background: var(--rh-color-surface-primary);
-  color: var(--rh-color-text-primary);
+  color: var(--rh-color-sage);
+  box-shadow: 0 2px 6px rgba(29, 43, 36, 0.08);
 }
 .community-feed {
   display: grid;
@@ -38,9 +43,19 @@
   border: 1px solid var(--rh-color-border-subtle);
   background: var(--rh-color-surface-primary);
   border-radius: var(--rh-radius-card);
+  box-shadow: var(--rh-shadow-soft);
   min-width: 0;
   overflow-wrap: anywhere;
-  padding: clamp(14px, 1.7vw, 24px);
+  padding: clamp(16px, 2vw, 26px);
+  transition:
+    transform var(--rh-motion-normal) var(--rh-motion-easing),
+    box-shadow var(--rh-motion-normal) var(--rh-motion-easing),
+    border-color var(--rh-motion-normal) var(--rh-motion-easing);
+}
+.recipe-post:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--rh-shadow-hover);
+  border-color: var(--rh-color-sage);
 }
 .post-byline {
   gap: var(--rh-spacing-3);
@@ -57,6 +72,7 @@
   background: var(--rh-color-sage-tint);
   color: var(--rh-color-sage);
   font-weight: 700;
+  box-shadow: inset 0 0 0 1px rgba(45, 79, 65, 0.14);
 }
 .post-avatar img {
   width: 100%;
@@ -72,6 +88,7 @@
 .post-copy h3 a {
   color: inherit;
   text-decoration: none;
+  transition: color var(--rh-motion-fast) var(--rh-motion-easing);
 }
 .post-attribution a,
 .post-attribution strong {
@@ -85,6 +102,7 @@
 }
 .post-attribution a:hover,
 .post-copy h3 a:hover {
+  color: var(--rh-color-action-primary);
   text-decoration: underline;
 }
 .post-edit {
@@ -111,6 +129,11 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transition: transform 360ms var(--rh-motion-easing);
+}
+.recipe-post:hover .post-photo .recipe-image,
+.recipe-post:hover .post-photo > img {
+  transform: scale(1.03);
 }
 .post-photo.no-cover {
   max-height: 170px;
@@ -127,6 +150,7 @@
   margin: 0 0 var(--rh-spacing-4);
   max-width: 62ch;
   line-height: 1.65;
+  color: var(--rh-color-text-secondary);
 }
 .post-cta-row {
   display: flex;
@@ -136,7 +160,7 @@
 }
 .post-detail-btn {
   min-height: 44px;
-  padding: 6px 14px;
+  padding: 6px 16px;
   font-size: 0.88rem;
 }
 .post-read {
@@ -159,18 +183,19 @@
   background: transparent;
   color: var(--rh-color-text-secondary);
   border: 0;
-  border-radius: var(--rh-radius-control);
-  padding: 7px 10px;
+  border-radius: var(--rh-radius-pill);
+  padding: 7px 14px;
   font: 600 0.91rem/1.35 var(--rh-font-body);
   cursor: pointer;
   text-decoration: none;
 }
 .recipe-action:hover:not(:disabled),
 .recipe-action[aria-expanded='true'] {
-  background: var(--rh-color-state-hover);
-  color: var(--rh-color-action-primary);
+  background: var(--rh-color-sage-tint);
+  color: var(--rh-color-sage);
 }
 .recipe-action[aria-pressed='true'] {
+  background: #fdefeb;
   color: var(--rh-color-action-primary);
 }
 .recipe-action[aria-pressed='true'] svg {
@@ -183,7 +208,7 @@
   cursor: wait;
 }
 .recipe-action .action-count {
-  font-weight: 400;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .community-heading-actions {
@@ -213,7 +238,7 @@
     gap: 2px;
   }
   .recipe-action {
-    padding: 7px;
+    padding: 7px 10px;
   }
   .post-byline {
     margin-bottom: var(--rh-spacing-3);
@@ -222,8 +247,8 @@
 @media (prefers-reduced-motion: no-preference) {
   .recipe-action {
     transition:
-      color var(--rh-motion-fast),
-      background-color var(--rh-motion-fast);
+      color var(--rh-motion-fast) var(--rh-motion-easing),
+      background-color var(--rh-motion-fast) var(--rh-motion-easing);
   }
 }
 
@@ -241,7 +266,15 @@
   background: transparent;
   color: var(--rh-color-text-secondary);
   padding: 0.5rem;
+  border-radius: var(--rh-radius-pill);
   cursor: pointer;
+  transition:
+    background var(--rh-motion-fast) var(--rh-motion-easing),
+    color var(--rh-motion-fast) var(--rh-motion-easing);
+}
+.report-action > button:hover {
+  background: var(--rh-color-error-tint);
+  color: var(--rh-color-error);
 }
 .post-byline > .report-action {
   margin-inline-start: auto;
@@ -252,11 +285,12 @@
   color: var(--rh-color-text-primary);
   border: 1px solid var(--rh-color-border-subtle);
   border-radius: var(--rh-radius-card);
+  box-shadow: var(--rh-shadow-overlay);
   padding: var(--rh-spacing-6);
   background: var(--rh-color-surface-primary);
 }
 .decision-dialog::backdrop {
-  background: rgb(40 30 22 / 55%);
+  background: var(--rh-color-backdrop);
 }
 .decision-dialog h2 {
   margin: 0 0 1rem;
@@ -466,16 +500,19 @@
   min-width: 44px;
   min-height: 44px;
   padding: 6px;
-  border: 0;
-  border-radius: var(--rh-radius-control);
+  border: 1px solid transparent;
+  border-radius: var(--rh-radius-pill);
   background: transparent;
   color: var(--rh-color-text-primary);
   cursor: pointer;
+  transition:
+    background var(--rh-motion-fast) var(--rh-motion-easing),
+    color var(--rh-motion-fast) var(--rh-motion-easing);
 }
 .notification-bell:hover,
 .notification-bell[aria-expanded='true'] {
-  background: var(--rh-color-state-hover);
-  color: var(--rh-color-action-primary);
+  background: var(--rh-color-sage-tint);
+  color: var(--rh-color-sage);
 }
 .notification-badge {
   position: absolute;
@@ -502,7 +539,7 @@
   border: 1px solid var(--rh-color-border-subtle);
   border-radius: var(--rh-radius-card);
   background: var(--rh-color-surface-primary);
-  box-shadow: 0 14px 36px rgb(40 30 22 / 14%);
+  box-shadow: var(--rh-shadow-overlay);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -552,7 +589,7 @@
   padding: 8px 16px;
   font-size: 0.82rem;
   color: var(--rh-color-error);
-  background: #fdf2f0;
+  background: var(--rh-color-error-tint);
   border-bottom: 1px solid var(--rh-color-border-subtle);
 }
 .notification-popover-body {
@@ -599,7 +636,7 @@
   border-bottom: 0;
 }
 .notification-popover-item.is-unread {
-  background: #faf6ee;
+  background: #eef5f0;
 }
 .notification-popover-icon {
   display: grid;
@@ -707,4 +744,4 @@
 .network-workspace nav,
 .follow-profile {
   margin-block: 1rem;
-}
+}git add frontend/src/styles/community.css
