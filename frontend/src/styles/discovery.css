@@ -100,7 +100,9 @@
 }
 .search-pill:focus-within {
   border-color: var(--rh-color-sage);
-  box-shadow: 0 0 0 4px var(--rh-color-sage-tint), 0 6px 18px rgba(29, 43, 36, 0.08);
+  box-shadow:
+    0 0 0 4px var(--rh-color-sage-tint),
+    0 6px 18px rgba(29, 43, 36, 0.08);
 }
 .search-pill button {
   flex: none;
