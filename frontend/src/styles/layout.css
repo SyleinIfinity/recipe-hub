@@ -17,8 +17,15 @@ main:focus {
 }
 .site-header,
 .auth-header {
-  background: var(--rh-color-surface-primary);
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--rh-color-border-subtle);
+  box-shadow: 0 2px 12px rgba(29, 43, 36, 0.04);
+  transition: background var(--rh-motion-normal) var(--rh-motion-easing);
 }
 .header-inner,
 .auth-header {
@@ -41,7 +48,7 @@ main:focus {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   padding: 0;
   color: var(--rh-color-text-primary);
   text-decoration: none;
@@ -51,7 +58,12 @@ main:focus {
   height: 42px;
   padding: 6px;
   background: var(--rh-color-action-primary);
-  border-radius: 13px 13px 13px 4px;
+  border-radius: 14px 14px 14px 4px;
+  box-shadow: 0 4px 10px rgba(217, 93, 57, 0.28);
+  transition: transform var(--rh-motion-normal) var(--rh-motion-easing);
+}
+.brand:hover img {
+  transform: rotate(-6deg) scale(1.05);
 }
 .brand span {
   font: 700 2.15rem/1.15 var(--rh-font-display);
@@ -60,7 +72,7 @@ main:focus {
 .main-nav {
   display: flex;
   flex-direction: row;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
 }
 .main-nav a,
@@ -70,13 +82,17 @@ main:focus {
   align-items: center;
   gap: var(--rh-spacing-2);
   min-height: 42px;
-  padding: var(--rh-spacing-2) var(--rh-spacing-3);
-  border-radius: var(--rh-radius-control);
+  padding: var(--rh-spacing-2) 15px;
+  border-radius: var(--rh-radius-pill);
   text-decoration: none;
   color: var(--rh-color-text-secondary);
   font-weight: 600;
   font-size: 0.9rem;
   background: transparent;
+  transition:
+    background var(--rh-motion-fast) var(--rh-motion-easing),
+    color var(--rh-motion-fast) var(--rh-motion-easing),
+    transform var(--rh-motion-fast) var(--rh-motion-easing);
 }
 .main-nav a svg {
   width: 17px;
@@ -86,6 +102,7 @@ main:focus {
 .header-end a[aria-current='page'] {
   background: var(--rh-color-sage-tint);
   color: var(--rh-color-sage);
+  box-shadow: inset 0 0 0 1px rgba(45, 79, 65, 0.14);
 }
 .main-nav a:hover,
 .header-end a:hover,
@@ -104,7 +121,16 @@ main:focus {
   min-width: 0;
   color: var(--rh-color-action-primary);
   border: 1px solid var(--rh-color-border-subtle);
+  border-radius: var(--rh-radius-pill);
   max-width: 15rem;
+  transition:
+    border-color var(--rh-motion-fast) var(--rh-motion-easing),
+    box-shadow var(--rh-motion-fast) var(--rh-motion-easing),
+    background var(--rh-motion-fast) var(--rh-motion-easing);
+}
+.header-end .account-entry:hover {
+  border-color: var(--rh-color-action-primary);
+  box-shadow: 0 3px 10px rgba(217, 93, 57, 0.12);
 }
 .header-end .account-entry span {
   overflow: hidden;
@@ -138,7 +164,7 @@ main:focus {
   justify-content: center;
   gap: 9px;
   min-height: 44px;
-  padding: 10px 19px;
+  padding: 10px 20px;
   border: 1px solid transparent;
   border-radius: var(--rh-radius-control);
   background: var(--rh-color-action-primary);
@@ -148,27 +174,38 @@ main:focus {
   line-height: 1.4;
   text-decoration: none;
   cursor: pointer;
-  box-shadow: none;
+  box-shadow: 0 2px 8px rgba(217, 93, 57, 0.2);
+  transition:
+    background var(--rh-motion-fast) var(--rh-motion-easing),
+    transform var(--rh-motion-fast) var(--rh-motion-easing),
+    box-shadow var(--rh-motion-fast) var(--rh-motion-easing);
 }
 .button:hover:not(:disabled) {
   background: var(--rh-color-action-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(45, 79, 65, 0.22);
 }
 .button:active:not(:disabled) {
   background: var(--rh-color-action-pressed);
+  transform: translateY(0);
 }
 .button:disabled {
   cursor: default;
   opacity: 0.62;
+  box-shadow: none;
 }
 .button-secondary,
 .icon-button {
   color: var(--rh-color-text-primary);
-  background: transparent;
+  background: var(--rh-color-surface-primary);
   border-color: var(--rh-color-border-subtle);
+  box-shadow: none;
 }
 .button-secondary:hover:not(:disabled),
 .icon-button:hover:not(:disabled) {
   background: var(--rh-color-surface-secondary);
+  border-color: var(--rh-color-sage);
+  box-shadow: 0 3px 10px rgba(29, 43, 36, 0.06);
 }
 .icon-button {
   padding: 9px;
@@ -182,8 +219,10 @@ main:focus {
   color: var(--rh-color-action-primary);
   font-weight: 600;
   text-underline-offset: 4px;
+  transition: color var(--rh-motion-fast) var(--rh-motion-easing);
 }
 .text-link:hover {
+  color: var(--rh-color-action-hover);
   text-decoration: underline;
 }
 h1,
@@ -224,6 +263,16 @@ textarea {
   padding: 10px 13px;
   color: var(--rh-color-text-primary);
   font: inherit;
+  transition:
+    border-color var(--rh-motion-fast) var(--rh-motion-easing),
+    box-shadow var(--rh-motion-fast) var(--rh-motion-easing);
+}
+input:not([type='checkbox']):not([type='file']):focus,
+select:focus,
+textarea:focus {
+  border-color: var(--rh-color-sage);
+  box-shadow: 0 0 0 3px var(--rh-color-sage-tint);
+  outline: none;
 }
 textarea {
   height: auto;
@@ -231,7 +280,7 @@ textarea {
 }
 input::placeholder,
 textarea::placeholder {
-  color: #796f63;
+  color: var(--rh-color-placeholder);
   opacity: 1;
 }
 input[aria-invalid='true'],
@@ -316,7 +365,7 @@ div.form-error,
   padding: var(--rh-spacing-3) var(--rh-spacing-4);
   background: var(--rh-color-error-tint);
   border: 1px solid currentColor;
-  border-radius: 4px;
+  border-radius: var(--rh-radius-control);
   margin: 0 0 18px;
   line-height: 1.6;
 }
@@ -389,9 +438,10 @@ div.form-error,
   overflow: hidden;
   aspect-ratio: 0.94;
   max-height: 530px;
-  border-radius: 48% 48% 8px 8px;
+  border-radius: 48% 48% 16px 16px;
   align-self: center;
   background: #e5e8d5;
+  box-shadow: var(--rh-shadow-soft);
 }
 .auth-art .kitchen-scene {
   inset: 0;
@@ -526,8 +576,8 @@ div.form-error,
   align-items: center;
   gap: 0.45rem;
   background: var(--rh-color-surface-primary);
-  padding: 0.55rem 0.75rem;
-  border-radius: var(--rh-radius-control);
+  padding: 0.55rem 0.85rem;
+  border-radius: var(--rh-radius-pill);
   min-height: 44px;
   font: inherit;
   font-weight: 600;
@@ -550,14 +600,15 @@ div.form-error,
 }
 .account-popover {
   position: absolute;
-  z-index: 15;
-  top: 100%;
+  z-index: 35;
+  top: calc(100% + 6px);
   right: 0;
-  width: min(14rem, calc(100vw - 2rem));
-  padding: 0.4rem;
+  width: min(14.5rem, calc(100vw - 2rem));
+  padding: 0.45rem;
   background: var(--rh-color-surface-primary);
-  border: 1px solid var(--rh-color-border-control);
-  border-radius: var(--rh-radius-control);
+  border: 1px solid var(--rh-color-border-subtle);
+  border-radius: var(--rh-radius-card);
+  box-shadow: var(--rh-shadow-overlay);
 }
 .account-popover > button,
 .header-end .account-popover > a {
@@ -566,14 +617,18 @@ div.form-error,
   gap: 0.65rem;
   min-height: 44px;
   padding: 0.5rem 0.75rem;
+  border-radius: var(--rh-radius-sm);
   font: inherit;
   text-align: left;
   background: transparent;
   border: 0;
   color: var(--rh-color-text-primary);
+  transition: background var(--rh-motion-fast) var(--rh-motion-easing);
 }
 .account-popover > button {
   border-top: 1px solid var(--rh-color-border-subtle);
+  margin-top: 4px;
+  padding-top: 0.6rem;
   cursor: pointer;
 }
 .account-popover > :is(a, button):hover {
@@ -594,6 +649,7 @@ div.form-error,
   border: 1px solid var(--rh-color-border-subtle);
   border-radius: var(--rh-radius-card);
   background: var(--rh-color-surface-primary);
+  box-shadow: var(--rh-shadow-soft);
 }
 .admin-auth-card > svg {
   color: var(--rh-color-sage);
@@ -698,6 +754,7 @@ div.form-error,
   color: var(--rh-color-text-secondary);
   font-size: var(--rh-font-size-small);
   text-decoration: none;
+  transition: color var(--rh-motion-fast) var(--rh-motion-easing);
 }
 .footer-col a:hover {
   color: var(--rh-color-action-primary);
