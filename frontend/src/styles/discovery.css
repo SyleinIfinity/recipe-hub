@@ -303,33 +303,59 @@
 }
 .explore-layout {
   display: grid;
-  grid-template-columns: 256px minmax(0, 1fr);
+  grid-template-columns: 272px minmax(0, 1fr);
   gap: var(--rh-spacing-8);
 }
 .filter-aside {
-  border-inline-end: 1px solid var(--rh-color-border-subtle);
-  padding-right: 22px;
+  background: var(--rh-color-surface-primary);
+  border: 1px solid var(--rh-color-border-subtle);
+  border-radius: var(--rh-radius-card);
+  box-shadow: var(--rh-shadow-soft);
+  padding: 20px;
+  align-self: start;
 }
 .filter-panel summary {
-  font-size: 1.1rem;
+  font-size: 1.08rem;
   font-weight: 700;
   list-style: none;
   display: flex;
   align-items: center;
   gap: 9px;
-  min-height: 42px;
+  min-height: 36px;
+  cursor: pointer;
 }
 .filter-panel summary::after {
   content: '⌄';
   margin-left: auto;
+  transition: transform var(--rh-motion-fast) var(--rh-motion-easing);
 }
 .filter-panel[open] summary::after {
   transform: rotate(180deg);
 }
 .filter-panel form {
   display: grid;
-  gap: 14px;
+  gap: 16px;
   margin-top: var(--rh-spacing-3);
+}
+.filter-panel select,
+.filter-panel input[type='number'],
+.filter-panel input[type='text'],
+.filter-panel input[type='search'] {
+  border-radius: var(--rh-radius-control);
+  height: 40px;
+  padding: 6px 12px;
+  font-size: 0.9rem;
+  border: 1px solid var(--rh-color-border-control);
+  background: var(--rh-color-surface-primary);
+  transition:
+    border-color var(--rh-motion-fast) var(--rh-motion-easing),
+    box-shadow var(--rh-motion-fast) var(--rh-motion-easing);
+}
+.filter-panel select:focus,
+.filter-panel input:focus {
+  outline: none;
+  border-color: var(--rh-color-sage);
+  box-shadow: 0 0 0 3px var(--rh-color-sage-tint);
 }
 .filter-panel .catalog-controls:empty {
   display: none;
@@ -345,6 +371,7 @@
 .editor-field label {
   font-size: 0.85rem;
   font-weight: 600;
+  color: var(--rh-color-text-primary);
 }
 .filter-pair {
   display: grid;
@@ -352,31 +379,85 @@
   gap: var(--rh-spacing-2);
 }
 .ingredient-filter {
+  border: 0;
   border-top: 1px solid var(--rh-color-border-subtle);
-  padding: var(--rh-spacing-2) 0 0;
+  padding: var(--rh-spacing-3) 0 0;
+  margin: 0;
 }
 .ingredient-filter legend {
-  margin-bottom: 6px;
+  padding: 0;
+  margin-bottom: 8px;
 }
 .ingredient-options {
   display: grid;
-  gap: 6px;
-  max-height: 204px;
-  overflow: auto;
+  gap: 4px;
+  max-height: 215px;
+  overflow-y: auto;
   margin-top: 8px;
-  padding-bottom: 12px;
+  padding: 4px 4px 8px 2px;
 }
 .ingredient-options label {
   display: flex;
   align-items: center;
-  gap: 7px;
-  font-size: 0.85rem;
+  gap: 10px;
+  font-size: 0.87rem;
   cursor: pointer;
-  min-height: 29px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: var(--rh-radius-sm);
+  transition: background var(--rh-motion-fast) var(--rh-motion-easing);
 }
-.ingredient-options input {
+.ingredient-options label:hover {
+  background: var(--rh-color-sage-tint);
+}
+.ingredient-options input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
   flex: none;
+  width: 18px;
+  height: 18px;
   margin: 0;
+  border: 1.5px solid #96a89c;
+  border-radius: 5px;
+  background: var(--rh-color-surface-primary);
+  display: grid;
+  place-content: center;
+  cursor: pointer;
+  transition:
+    background var(--rh-motion-fast) var(--rh-motion-easing),
+    border-color var(--rh-motion-fast) var(--rh-motion-easing);
+}
+.ingredient-options input[type='checkbox']:hover {
+  border-color: var(--rh-color-sage);
+}
+.ingredient-options input[type='checkbox']:checked {
+  background: var(--rh-color-sage);
+  border-color: var(--rh-color-sage);
+}
+.ingredient-options input[type='checkbox']:checked::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background-color: #fff;
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+}
+.ingredient-options input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--rh-color-sage);
+  outline-offset: 2px;
+}
+.ingredient-filter .button,
+.ingredient-filter button[type='button'] {
+  width: 100%;
+  justify-content: center;
+  margin-top: 8px;
+  background: var(--rh-color-sage-tint);
+  color: var(--rh-color-sage);
+  border: 1px solid #c5d7cb;
+  box-shadow: none;
+}
+.ingredient-filter .button:hover,
+.ingredient-filter button[type='button']:hover {
+  background: #d8e7dd;
 }
 .ingredient-selection {
   display: grid;
@@ -684,7 +765,7 @@
 }
 @media (max-width: 1150px) {
   .explore-layout {
-    grid-template-columns: 196px minmax(0, 1fr);
+    grid-template-columns: 220px minmax(0, 1fr);
     gap: 22px;
   }
   .explore-results .recipe-grid {
@@ -720,13 +801,10 @@
     display: block;
   }
   .filter-aside {
-    border: 0;
-    border-bottom: 1px solid var(--rh-color-border-subtle);
-    padding: 6px 0;
     margin-bottom: var(--rh-spacing-4);
   }
   .filter-panel form {
-    padding-bottom: 14px;
+    padding-bottom: 6px;
   }
   .kitchen-hero {
     min-height: 240px;
