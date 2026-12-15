@@ -1,5 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": {
+      "fix/per-recipe-media-quota": false,
+      "dev": false
+    }
+  },
   "framework": null,
   "installCommand": "npx --yes npm@12.2.3 ci --include=dev",
   "buildCommand": "npm run build -w frontend",
