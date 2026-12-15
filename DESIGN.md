@@ -125,7 +125,7 @@ Dùng Be Vietnam Pro cho điều hướng, tiêu đề món, biểu mẫu và n�
 
 - **Khung trang.** Dùng header ngang với thương hiệu, điều hướng chính bốn mục công khai (`Trang chủ`, `Khám phá`, `Cộng đồng`, `Gợi ý`) cộng `Theo dõi` khi đăng nhập, và menu tài khoản mở rộng lối vào không gian bếp. Trên màn hình hẹp dưới 520 px, nút tài khoản giữ avatar chữ cái để tránh cắt chữ. Trang công khai và cá nhân dùng footer ba cột (ẩn trên trình soạn thảo tập trung và khu quản trị). Trang chủ hiển thị cảnh bếp, chip lọc nhanh, dải 12 danh mục, công thức mới, công thức nổi bật và lối vào công cụ nấu ăn.
 - **Xác thực.** Đặt tranh bên trái, biểu mẫu tối đa 432 px bên phải. Từ 860 px trở xuống, ẩn tranh và căn giữa biểu mẫu.
-- **Tài khoản.** Đặt điều hướng cạnh hồ sơ, cài đặt và đổi mật khẩu. Trên màn hình nhỏ, các liên kết chuyển lên trên nội dung.
+- **Tài khoản.** Đặt điều hướng và nội dung trong hai thẻ nền sáng có viền, dùng tiêu đề kèm mô tả cho hồ sơ, cài đặt và đổi mật khẩu. Mục đang chọn có vạch xanh; trạng thái email và tài khoản dùng nhãn có chữ. Trên màn hình nhỏ, các liên kết chuyển lên trên nội dung thành hai cột và thông tin hồ sơ xếp theo chiều dọc.
 - **Khám phá.** Đặt bộ lọc bên trái, kết quả bên phải. Hiển thị tên món ở hàng đầu trước khi cuộn. Từ 800 px trở xuống, thu gọn bộ lọc phía trên kết quả.
 - **Đọc công thức và hồ sơ tác giả.** Mở đầu bằng tên món, tác giả, đoạn giới thiệu ngắn và ảnh bìa; nguồn ảnh/giấy phép bản quyền được tách gọn xuống cuối bài đọc. Tỉ lệ ảnh thẻ món thống nhất `4/3` trên desktop lẫn di động. Khối bình luận và đánh giá dùng biểu tượng sao SVG đồng nhất trong thẻ nền trắng. Hồ sơ công khai dùng thẻ hero hai cột trên desktop thay cho bố cục xếp dọc nhiều đường kẻ.
 - **Theo dõi và Gợi ý.** `/following` và `/recommendations` dùng `WorkspaceHeader`, bảng lọc nền trắng ba cột có thanh hành động căn thẳng hàng, và `WorkspaceEmpty` thống nhất với thư viện cá nhân.
@@ -169,6 +169,8 @@ Trên trang món, điều khiển khẩu phần nằm cùng nguyên liệu. Ch�
 Hồ sơ tác giả có thao tác theo dõi và hai danh sách mở theo nhu cầu. Feed theo dõi dùng cùng bài viết cộng đồng. Chuông trong header mở hộp thông báo riêng với bộ lọc chưa đọc, thao tác đánh dấu và đường dẫn đến nội dung còn khả dụng.
 
 ## Không gian nấu ăn cá nhân
+
+Tổng quan bếp trong trang tài khoản mở theo nhu cầu, hiển thị ba thẻ công thức, bộ sưu tập và bữa trong tuần. Mỗi thẻ có biểu tượng, số liệu từ API và liên kết đến màn hình tương ứng; trạng thái tải hoặc lỗi nằm ngay trong thẻ. Lưới tự chuyển số cột theo chiều rộng nội dung. Nút mở có mũi tên và liên kết truy cập tới vùng nội dung bằng `aria-controls`.
 
 Thanh tài khoản dùng nút mở danh sách liên kết. Người dùng có thể ghim danh sách bằng một lần nhấn, dùng Tab đến từng mục và Escape để quay về nút. Cổng quản trị ở `/admin/login` dùng biểu mẫu xác thực chung trong khung riêng, có tiêu đề **Cổng quản trị** và lối về Recipe Hub.
 

@@ -321,6 +321,12 @@ export function AccountScreen({
       mediaPending > 0);
   useLeaveWarning(dirtyDraft);
   const title = accountRoutes.find((r) => r.id === kind).title;
+  const intros = {
+    account: 'Thông tin cá nhân và gian bếp của bạn ở cùng một nơi.',
+    editProfile: 'Cập nhật ảnh đại diện và lời giới thiệu với cộng đồng.',
+    settings: 'Điều chỉnh khẩu vị, gợi ý món ăn và thông báo phù hợp với bạn.',
+    password: 'Dùng mật khẩu riêng cho Recipe Hub để bảo vệ tài khoản của bạn.',
+  };
   const icons = {
     account: 'user',
     editProfile: 'edit',
@@ -335,6 +341,7 @@ export function AccountScreen({
     h(
       'aside',
       { className: 'account-sidebar' },
+      h('p', { className: 'account-nav-heading' }, 'Tài khoản của bạn'),
       h(
         'nav',
         { 'aria-label': 'Quản lý tài khoản' },
@@ -369,7 +376,12 @@ export function AccountScreen({
     h(
       'div',
       { className: 'account-content' },
-      h('h1', null, title),
+      h(
+        'header',
+        { className: 'account-page-heading' },
+        h('h1', null, title),
+        h('p', { className: 'muted' }, intros[kind]),
+      ),
       overview
         ? h(
             'div',
@@ -401,7 +413,11 @@ export function AccountScreen({
                   null,
                   h(
                     'span',
-                    null,
+                    {
+                      className:
+                        'account-badge ' +
+                        (user.emailVerifiedAt ? 'is-verified' : 'is-pending'),
+                    },
                     user.emailVerifiedAt ? 'Đã xác minh' : 'Chưa xác minh',
                   ),
                   !user.emailVerifiedAt &&
@@ -417,7 +433,17 @@ export function AccountScreen({
               ),
               row(
                 'Trạng thái tài khoản',
-                user.status === 'active' ? 'Đang hoạt động' : 'Không khả dụng',
+                h(
+                  'span',
+                  {
+                    className:
+                      'account-badge ' +
+                      (user.status === 'active' ? 'is-verified' : 'is-pending'),
+                  },
+                  user.status === 'active'
+                    ? 'Đang hoạt động'
+                    : 'Không khả dụng',
+                ),
               ),
               user.bio && row('Giới thiệu', user.bio),
             ),
