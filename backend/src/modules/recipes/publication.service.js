@@ -11,7 +11,10 @@ import {
   recipeSlug,
 } from './publication.validation.js';
 import { publicRecipePipeline } from './recipe-visibility.js';
-import { recipeReferences } from './recipe-reference.js';
+import {
+  assertRecipeImageLimit,
+  recipeReferences,
+} from './recipe-reference.js';
 const fail = (status, code, message) => {
   throw new AppError(status, code, message);
 };
@@ -115,6 +118,7 @@ export function createPublicationService({
     )
       fail(409, 'RECIPE_STATE_CONFLICT', 'Recipe cannot make this transition');
     if (publishing) {
+      assertRecipeImageLimit(recipeReferences(row).length);
       validatePublication(row);
       await mediaReady(row);
       await catalogReady(row);
@@ -201,6 +205,7 @@ export function createPublicationService({
         .sort();
     const before = slots(current),
       after = slots(proposed);
+    assertRecipeImageLimit(after.length);
     if (
       before.length !== after.length ||
       before.some((slot, i) => slot !== after[i])

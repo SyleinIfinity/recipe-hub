@@ -1,5 +1,7 @@
 # ADR 005 — Dynamic folders, private draft media và durable upload
 
+> **Cập nhật hạn mức.** [Quy tắc hiện hành](../MEDIA.md#hạn-mức-ảnh-theo-công-thức) thay thế điều kiện trả slot cũ. Xác nhận gắn ảnh cũng trả slot. Upload chưa rõ kết quả vẫn giữ suất để đối soát.
+>
 > **Hiệu lực hiện hành.** Accepted cho Dynamic Folder Mode, private draft và durable reservation. Gate live của BE-08 đã Superseded bởi kết quả kiểm soát BE-RH-P1/P1.1. [Media hiện hành](../MEDIA.md)
 
 Ngày 2026-11-09. Accepted cho thiết kế; live Cloudinary not_verified.

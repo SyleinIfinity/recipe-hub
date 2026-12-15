@@ -7,7 +7,10 @@ import {
   recipeQuery,
 } from './recipe.validation.js';
 import { transitionSchema } from './publication.validation.js';
-import { recipeReferences } from './recipe-reference.js';
+import {
+  assertRecipeImageLimit,
+  recipeReferences,
+} from './recipe-reference.js';
 const error = (status, code, message) => {
   throw new AppError(status, code, message);
 };
@@ -163,6 +166,7 @@ export function createRecipeService({
         ...(v.stepId ? { stepId: v.stepId } : {}),
       },
     }));
+    assertRecipeImageLimit(desired.length);
     // A previous interrupted attempt may still hold intents. Fence/repair it before a new CAS.
     for (const entry of desired) {
       const asset = await media.lifecycle.validateOwnedAsset(
@@ -296,6 +300,7 @@ export function createRecipeService({
           stepId: v.stepId,
         })),
     ];
+    assertRecipeImageLimit(desired.length);
     if (new Set(desired.map((v) => String(v.assetId))).size !== desired.length)
       error(
         422,
@@ -371,10 +376,11 @@ export function createRecipeService({
         error(409, 'VERSION_CONFLICT', 'Recipe version conflict');
       const data = normalizeRecipeContent(input, old);
       await catalog(data, old);
-      const proposed = { ...old.toObject(), ...data };
+      const after = recipeReferences({ ...old.toObject(), ...data });
+      assertRecipeImageLimit(after.length);
       return media.lifecycle.applyReferences(actor, {
         before: recipeReferences(old),
-        after: recipeReferences(proposed),
+        after,
         expectedVersion: input.version,
         commit: () =>
           Recipe.findOneAndUpdate(

@@ -1,5 +1,16 @@
 import { AppError } from '../../shared/errors.js';
 import { createUserMediaReferences } from '../media/media-reference.js';
+import { MAX_RECIPE_IMAGES } from '../../../../shared/recipe-images.js';
+
+export function assertRecipeImageLimit(count) {
+  if (count > MAX_RECIPE_IMAGES)
+    throw new AppError(
+      422,
+      'RECIPE_IMAGE_LIMIT_EXCEEDED',
+      `A recipe can contain at most ${MAX_RECIPE_IMAGES} cover and step images`,
+    );
+}
+
 export function recipeReferences(recipe) {
   const target = (kind, stepId) => ({
     kind,
@@ -34,17 +45,17 @@ export function createRecipeReferences({ Recipe, User }) {
     return r;
   }
   return {
-    async read(t, owner) {
+    async read(t, owner, { attachAtVersion } = {}) {
       if (userTarget(t)) return users.read(t, owner);
       const r = await get(t, owner);
-      return {
-        assetId:
-          t.kind === 'recipe_cover'
-            ? r.coverImageAssetId
-            : (r.steps.find((s) => s.stepId === t.stepId)?.imageAssetId ??
-              null),
-        version: r.version,
-      };
+      const assetId =
+        t.kind === 'recipe_cover'
+          ? r.coverImageAssetId
+          : (r.steps.find((s) => s.stepId === t.stepId)?.imageAssetId ?? null);
+      // The single-target writer commits only against this exact version.
+      if (attachAtVersion === r.version)
+        assertRecipeImageLimit(recipeReferences(r).length + (assetId ? 0 : 1));
+      return { assetId, version: r.version };
     },
     async compareAndSwap(t, owner, version, assetId) {
       if (userTarget(t))

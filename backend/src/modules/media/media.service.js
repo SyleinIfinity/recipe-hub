@@ -9,6 +9,7 @@ import {
   newImageId,
   StorageError,
 } from '../../integrations/image-storage/index.js';
+import { MAX_OUTSTANDING_UPLOADS } from './media-asset.model.js';
 import { keySchema, validateImage } from './media.validation.js';
 const unavailable = () =>
   new AppError(
@@ -70,8 +71,28 @@ export function createMediaService({ MediaAsset, storage, config }) {
     const prior = await MediaAsset.findOne({ ownerId, idempotencyKey: key });
     if (prior)
       return { record: replay(prior, image.fingerprint), fresh: false };
+    // Older writers kept slots after attachment. The partial index bounds
+    // this idempotent repair to the owner's outstanding reservations.
+    await MediaAsset.updateMany(
+      {
+        ownerId,
+        quotaSlot: { $type: 'number' },
+        uploadOutcome: 'confirmed',
+        attachmentIntent: null,
+        leaseToken: null,
+        $or: [
+          { status: 'attached' },
+          {
+            status: { $in: ['temporary', 'pending_delete', 'delete_failed'] },
+            everAttached: true,
+          },
+        ],
+      },
+      { $unset: { quotaSlot: 1 } },
+      { timestamps: false },
+    );
     const publicId = newImageId();
-    for (let quotaSlot = 0; quotaSlot < 20; quotaSlot++) {
+    for (let quotaSlot = 0; quotaSlot < MAX_OUTSTANDING_UPLOADS; quotaSlot++) {
       try {
         const record = await MediaAsset.create({
           ownerId,
@@ -106,7 +127,7 @@ export function createMediaService({ MediaAsset, storage, config }) {
     throw new AppError(
       429,
       'MEDIA_QUOTA_EXCEEDED',
-      'At most 20 outstanding uploads are allowed',
+      `At most ${MAX_OUTSTANDING_UPLOADS} outstanding uploads are allowed`,
     );
   }
   async function markUploadUncertain(record, error) {

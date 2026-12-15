@@ -18,6 +18,10 @@ Các mốc lịch sử và phạm vi hiện tại được đối chiếu với 
 | FE-RH-P3                         | `implemented` trong phạm vi cộng đồng và thư viện | Feed, Like/Save, bình luận và phản hồi, bốn tab thư viện. Trang chi tiết đã tích hợp đánh giá của người đọc. Admin đã có hàng đợi báo cáo và quyết định ẩn/khôi phục theo version. Có màn hình cho tài khoản, nhật ký, bài từng xuất bản, danh mục và nguyên liệu. Dashboard dùng MongoDB cho số liệu hiện tại và lịch hoạt động. [Hành trình hai tài khoản](../e2e/community.spec.js) |
 | BE-14–19 và các nhóm SRS mở rộng | `partially_verified`                              | Đã triển khai đổi khẩu phần và sao chép công thức. WO06 triển khai follow/feed và hộp thông báo. WO07 có bộ sưu tập riêng/công khai. WO08 thêm thực đơn tuần và danh sách đi chợ. WO09 thêm gợi ý theo nguyên liệu, consent và phản hồi. Xem checkpoint WO10 bên dưới.                                                                                                                 |
 
+## Hạn mức ảnh công thức
+
+`implemented` cho REC-09 và MEDIA-01/02/04. Mỗi món có tối đa 20 ảnh. Xác nhận gắn ảnh trả suất upload, kể cả khi worker hoàn tất sau gián đoạn. Tài khoản cũ được đối soát khi upload mới. [Quy tắc nâng cấp](MEDIA.md#nâng-cấp-dữ-liệu-cũ) và [kiểm thử](TESTING.md#hạn-mức-ảnh-công-thức) áp dụng cho bản sửa này. Chưa xác minh trên Atlas hoặc Cloudinary thật.
+
 ## Saved và Favorites
 
 `bookmarks` lưu món riêng tư, `favorites` ghi nhận lượt thích. Cả bốn tổ hợp đều hợp lệ. Chỉ đếm lượt thích từ tài khoản active trên món đủ điều kiện công khai. Khi món tạm ẩn, các quan hệ tồn tại và được lọc trước khi tính tổng. [Contract](API.md)
