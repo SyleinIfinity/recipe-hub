@@ -192,6 +192,67 @@
 .account-drafts:hover {
   text-decoration: underline;
 }
+.cooking-summary {
+  margin-top: var(--rh-spacing-4);
+}
+.cooking-summary > button {
+  gap: var(--rh-spacing-4);
+}
+.cooking-summary-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: var(--rh-spacing-3);
+  padding: 0;
+  margin: var(--rh-spacing-4) 0 0;
+  list-style: none;
+}
+.cooking-summary-list[hidden] {
+  display: none;
+}
+.cooking-summary-list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: center;
+  gap: var(--rh-spacing-2) var(--rh-spacing-3);
+  min-width: 0;
+  padding: var(--rh-spacing-4);
+  border: 1px solid var(--rh-color-border-subtle);
+  border-radius: var(--rh-radius-card);
+  background: var(--rh-color-background);
+  overflow-wrap: anywhere;
+}
+.cooking-summary-list > li > svg {
+  grid-area: 1 / 1;
+  color: var(--rh-color-sage);
+}
+.cooking-summary-list strong {
+  grid-area: 1 / 2;
+  color: var(--rh-color-text-primary);
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.cooking-summary-list a {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  min-height: var(--rh-size-target);
+  color: var(--rh-color-action-primary);
+  font-size: var(--rh-font-size-small);
+  font-weight: 600;
+  text-decoration: none;
+}
+.cooking-summary-list a:hover {
+  text-decoration: underline;
+}
+.cooking-summary-state {
+  grid-column: 1 / -1;
+  font-size: var(--rh-font-size-small);
+}
+.cooking-summary-state > :last-child {
+  margin-bottom: 0;
+}
 .account-content form fieldset {
   display: grid;
   gap: 20px;

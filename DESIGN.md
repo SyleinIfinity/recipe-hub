@@ -170,6 +170,8 @@ Hồ sơ tác giả có thao tác theo dõi và hai danh sách mở theo nhu c�
 
 ## Không gian nấu ăn cá nhân
 
+Tổng quan bếp trong trang tài khoản mở theo nhu cầu, hiển thị ba thẻ công thức, bộ sưu tập và bữa trong tuần. Mỗi thẻ có biểu tượng, số liệu từ API và liên kết đến màn hình tương ứng; trạng thái tải hoặc lỗi nằm ngay trong thẻ. Lưới tự chuyển số cột theo chiều rộng nội dung. Nút mở có mũi tên và liên kết truy cập tới vùng nội dung bằng `aria-controls`.
+
 Thanh tài khoản dùng nút mở danh sách liên kết. Người dùng có thể ghim danh sách bằng một lần nhấn, dùng Tab đến từng mục và Escape để quay về nút. Cổng quản trị ở `/admin/login` dùng biểu mẫu xác thực chung trong khung riêng, có tiêu đề **Cổng quản trị** và lối về Recipe Hub.
 
 Thư viện và kế hoạch nấu ăn dùng chung điều hướng. Trên desktop, cột trái giữ bốn mục của thư viện công thức, bộ sưu tập, thực đơn tuần và danh sách đi chợ. Từ 900 px trở xuống, nút **Không gian nấu ăn** mở các liên kết ngay trên nội dung.

@@ -1,5 +1,6 @@
-import { createElement as h, useState } from 'react';
+import { createElement as h, useId, useState } from 'react';
 import { Link } from '../../app/router.js';
+import { Icon } from '../../components/ui/primitives.js';
 import { useRead } from '../../services/api.js';
 import { useCategoryOptions } from '../category-options.js';
 import { button, option, field, readState, useRefresh } from './controls.js';
@@ -13,6 +14,7 @@ export const dietLabels = {
   halal: 'Halal',
 };
 export function CookingSummary({ session }) {
+  const summaryId = useId();
   const [open, show] = useState(false),
     [rev, refresh] = useRefresh(),
     privateRead = { privateRequest: true, revision: session.revision };
@@ -29,29 +31,37 @@ export function CookingSummary({ session }) {
     plan = useRead(open ? '/me/meal-plans/by-week' : null, rev, privateRead);
   return h(
     'section',
-    null,
+    { className: 'cooking-summary', 'aria-labelledby': summaryId + '-toggle' },
     h(
       'button',
       {
         type: 'button',
-        className: 'button button-secondary',
+        id: summaryId + '-toggle',
+        className: 'button button-secondary accordion-toggle',
         'aria-expanded': open,
+        'aria-controls': summaryId,
         onClick: () => show(!open),
       },
       'Tổng quan bếp của tôi',
-    ),
-    open &&
       h(
-        'ul',
-        { className: 'collection-list' },
-        ...[
-          [recipes, 'Công thức', '/my/recipes'],
-          [collections, 'Bộ sưu tập', '/my/collections'],
-          [plan, 'Bữa trong tuần', '/my/meal-plans'],
-        ].map(([r, t, url]) =>
+        'span',
+        { className: 'accordion-chevron' },
+        h(Icon, { name: 'chevronDown', size: 18 }),
+      ),
+    ),
+    h(
+      'ul',
+      { id: summaryId, className: 'cooking-summary-list', hidden: !open },
+      open &&
+        [
+          [recipes, 'Công thức', '/my/recipes', 'book'],
+          [collections, 'Bộ sưu tập', '/my/collections', 'layers'],
+          [plan, 'Bữa trong tuần', '/my/meal-plans', 'calendar'],
+        ].map(([r, t, url, icon]) =>
           h(
             'li',
             { key: url },
+            h(Icon, { name: icon, size: 24 }),
             h(Link, { href: url }, t),
             r.body
               ? h(
@@ -61,10 +71,14 @@ export function CookingSummary({ session }) {
                     ? r.body.data.entries.length
                     : r.body.meta.total,
                 )
-              : readState(r, refresh),
+              : h(
+                  'div',
+                  { className: 'cooking-summary-state' },
+                  readState(r, refresh),
+                ),
           ),
         ),
-      ),
+    ),
   );
 }
 export function FoodPreferences({ value, change }) {
