@@ -1,3 +1,4 @@
+import { MAX_RECIPE_IMAGES } from '../../../../shared/recipe-images.js';
 import { ConflictReview } from './comparison.js';
 import { RecipePreview } from './preview.js';
 import { MediaPicker } from '../media/MediaPicker.js';
@@ -85,6 +86,16 @@ function RecipeEditor({ initial, session }) {
     });
   }
   const [mediaSelections, setMediaSelections] = useState({});
+  const imageCount =
+    Number(Boolean(values.coverImageAssetId || mediaSelections.cover)) +
+    values.steps.filter(
+      (step) => step.imageAssetId || mediaSelections[step.key],
+    ).length;
+  const overLimit = imageCount > MAX_RECIPE_IMAGES;
+  const imageDisabled = (key, assetId) =>
+    blocked ||
+    !editable ||
+    (imageCount >= MAX_RECIPE_IMAGES && !assetId && !mediaSelections[key]);
   const unresolvedMedia = Object.values(mediaSelections).some(Boolean);
   const selectMedia = (key, value) => {
     setMediaSelections((old) => {
@@ -246,6 +257,10 @@ function RecipeEditor({ initial, session }) {
   }
   async function perform(action, retryIntent = false) {
     if (lock.current || (!retryIntent && blocked)) return;
+    if (overLimit && (action === 'save' || action === 'publish')) {
+      document.getElementById('section-cover')?.focus();
+      return;
+    }
     if (action === 'save' && unresolvedMedia) {
       announce('Tải ảnh lên hoặc bỏ lựa chọn trước khi lưu.');
       return;
@@ -697,7 +712,10 @@ function RecipeEditor({ initial, session }) {
               type: 'submit',
               form: 'recipe-editor',
               disabled:
-                blocked || unresolvedMedia || (published && !dirty.current),
+                blocked ||
+                overLimit ||
+                unresolvedMedia ||
+                (published && !dirty.current),
             },
             state === 'saving'
               ? 'Đang lưu…'
@@ -907,6 +925,17 @@ function RecipeEditor({ initial, session }) {
               className: 'editor-section cover-section',
               tabIndex: -1,
             },
+            h(
+              'p',
+              { role: 'status', 'aria-atomic': true },
+              h('strong', null, `${imageCount}/${MAX_RECIPE_IMAGES} ảnh`),
+              ' · Tính cả ảnh bìa và ảnh các bước nấu.',
+              overLimit
+                ? published
+                  ? ' Ngừng xuất bản để gỡ bớt ảnh trước khi cập nhật.'
+                  : ' Gỡ bớt ảnh trước khi lưu.'
+                : '',
+            ),
             published
               ? publishedPhoto('Ảnh bìa', values.coverImageUrl)
               : h(MediaPicker, {
@@ -915,7 +944,7 @@ function RecipeEditor({ initial, session }) {
                   purpose: 'recipe_cover',
                   assetId: values.coverImageAssetId,
                   url: values.coverImageUrl,
-                  disabled: blocked || !editable,
+                  disabled: imageDisabled('cover', values.coverImageAssetId),
                   onBusy: mediaBusy,
                   onPreview: (url) => localImage('cover', url),
                   onUnresolved: (value) => selectMedia('cover', value),
@@ -1044,6 +1073,13 @@ function RecipeEditor({ initial, session }) {
             'section',
             { id: 'section-steps', className: 'editor-section', tabIndex: -1 },
             h('h2', null, 'Cách làm'),
+            !published &&
+              imageCount >= MAX_RECIPE_IMAGES &&
+              h(
+                'p',
+                { role: 'status' },
+                `Đã đạt giới hạn ${MAX_RECIPE_IMAGES} ảnh. Bạn có thể thay ảnh, gỡ ảnh hoặc thêm bước chỉ có chữ.`,
+              ),
             values.steps.map((r, i) =>
               h(
                 'fieldset',
@@ -1079,7 +1115,7 @@ function RecipeEditor({ initial, session }) {
                         purpose: 'recipe_step',
                         assetId: r.imageAssetId,
                         url: r.imageUrl,
-                        disabled: blocked || !editable,
+                        disabled: imageDisabled(r.key, r.imageAssetId),
                         onBusy: mediaBusy,
                         onPreview: (url) => localImage(r.key, url),
                         onUnresolved: (value) => selectMedia(r.key, value),
@@ -1129,7 +1165,7 @@ function RecipeEditor({ initial, session }) {
           h(
             Button,
             {
-              disabled: blocked || dirty.current,
+              disabled: blocked || overLimit || dirty.current,
               onClick: () => setConfirmation('publish'),
             },
             'Xuất bản',

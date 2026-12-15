@@ -525,7 +525,9 @@ it('PUB-16/17/51/52/54/58/59 runtime gateway fails closed and references survive
   await unpublish(row);
   expect((await guest(path)).status).toBe(404);
   expect((await media.MediaAsset.findById(cover._id)).status).toBe('attached');
-  expect((await media.MediaAsset.findById(step._id)).quotaSlot).toBeDefined();
+  const attachedStep = await media.MediaAsset.findById(step._id);
+  expect(attachedStep.status).toBe('attached');
+  expect(attachedStep.quotaSlot).toBeUndefined();
   row = await recipes.Recipe.findById(r._id);
   await media.MediaAsset.updateOne(
     { _id: cover._id },

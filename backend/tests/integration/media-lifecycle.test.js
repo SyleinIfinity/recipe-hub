@@ -289,7 +289,7 @@ it('ML-11/12/17 attach and release use actual User canonical reference and retai
   const released = await get(asset._id);
   expect(released.status).toBe('temporary');
   expect(+released.expiresAt).toBe(clock + 30 * 86400000);
-  expect(released.quotaSlot).toBeDefined();
+  expect(released.quotaSlot).toBeUndefined();
 });
 it('ML-13/14 replace commits new reference before releasing old and stale fails safely', async () => {
   const old = await upload(),
@@ -357,7 +357,7 @@ it('ML-16 canonical commit then lost response retains intent; recovery preserves
   advance();
   await services().cleanup.runOnce();
   expect((await get(asset._id)).status).toBe('attached');
-  expect((await get(asset._id)).quotaSlot).toBeDefined();
+  expect((await get(asset._id)).quotaSlot).toBeUndefined();
 });
 it('ML-16/32 recovery fences a suspended writer before it can commit', async () => {
   const asset = await upload();
@@ -942,7 +942,7 @@ it('ML-16 release write failure repairs from canonical reference without deletin
   await s.cleanup.runOnce();
   const row = await get(asset._id);
   expect(row.status).toBe('temporary');
-  expect(row.quotaSlot).toBeDefined();
+  expect(row.quotaSlot).toBeUndefined();
   expect(+row.expiresAt).toBe(clock + 30 * 86400000);
 });
 it('ML-43 legacy BE-08 reservation without lifecycle fields remains recoverable', async () => {

@@ -1,5 +1,7 @@
 # ADR 006 — Media lifecycle và reconciliation
 
+> **Cập nhật hạn mức.** [Quy tắc hiện hành](../MEDIA.md#hạn-mức-ảnh-theo-công-thức) thay thế điều kiện trả slot cũ. Xác nhận gắn ảnh cũng trả slot. Upload chưa rõ kết quả vẫn giữ suất để đối soát.
+>
 > **Hiệu lực hiện hành.** Accepted cho intent, fence, lease và cleanup. BE-10 thêm canonical Recipe checker. Thiết kế delivery và giới hạn worker ở mốc BE-09 cần đọc cùng [Media hiện hành](../MEDIA.md).
 
 Ngày 2026-11-09. Quyết định triển khai BE-09 local; không cho phép Cloudinary live.

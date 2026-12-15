@@ -1,3 +1,4 @@
+import { MAX_RECIPE_IMAGES } from '../../../../shared/recipe-images.js';
 import { ApiError } from '../../services/api.js';
 export const emptyRecipe = () => ({
   title: '',
@@ -182,6 +183,8 @@ export function recipeError(error) {
     return 'Không tìm thấy công thức hoặc bạn không có quyền truy cập.';
   if (error?.status === 403)
     return 'Bạn không có quyền thực hiện thao tác này.';
+  if (error?.code === 'RECIPE_IMAGE_LIMIT_EXCEEDED')
+    return `Mỗi công thức được dùng tối đa ${MAX_RECIPE_IMAGES} ảnh, gồm ảnh bìa và ảnh các bước nấu.`;
   if (error?.code === 'PUBLISHED_MEDIA_CHANGE')
     return 'Chuyển công thức về bản nháp trước khi thay ảnh hoặc xóa bước có ảnh.';
   if (error?.status === 409)

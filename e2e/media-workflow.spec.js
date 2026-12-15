@@ -132,8 +132,12 @@ async function mainJourney({ page, browser }) {
   await page
     .getByLabel('Hướng dẫn bước 1', { exact: true })
     .fill('Rửa và nấu rau');
+  const imageCount = page.locator('#section-cover [role="status"] strong');
+  await expect(imageCount).toHaveText('0/20 ảnh');
   await pick(page, 'Ảnh bước 1');
+  await expect(imageCount).toHaveText('1/20 ảnh');
   await pick(page, 'Ảnh bìa');
+  await expect(imageCount).toHaveText('2/20 ảnh');
   await save(page);
   await page.reload();
   const cover = await image(page, 'Ảnh bìa'),
@@ -201,6 +205,7 @@ async function mainJourney({ page, browser }) {
   expect(await status(g, cover)).toBe(404);
   await pick(page, 'Ảnh bìa', png2);
   await save(page);
+  await expect(imageCount).toHaveText('2/20 ảnh');
   const replacement = await image(page, 'Ảnh bìa');
   expect(replacement).not.toBe(cover);
   expect(await status(page, cover)).toBe(404);
@@ -212,6 +217,7 @@ async function mainJourney({ page, browser }) {
   await expect(
     picker(page, 'Ảnh bìa').getByText('Chưa có ảnh đã lưu.', { exact: true }),
   ).toBeVisible();
+  await expect(imageCount).toHaveText('1/20 ảnh');
   expect(await status(page, replacement)).toBe(404);
   await page.goto('/account/profile');
   await pick(page, 'Ảnh đại diện');
@@ -250,6 +256,7 @@ async function mainJourney({ page, browser }) {
     .getByRole('button', { name: 'Gỡ ảnh bước 2', exact: true })
     .click();
   await save(page);
+  await expect(imageCount).toHaveText('0/20 ảnh');
   expect(await status(page, step)).toBe(404);
   await other.close();
   await guest.close();

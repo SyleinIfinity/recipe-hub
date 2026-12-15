@@ -537,8 +537,10 @@ it('RCP-48/51 committed Recipe and failed media finalize recover without duplica
   }
   const row = await recipes.Recipe.findOne({ authorId: a.user._id });
   expect(String(row.coverImageAssetId)).toBe(String(cover._id));
+  expect((await media.MediaAsset.findById(step._id)).quotaSlot).toBeDefined();
   clock += 3600001;
   await worker().runOnce();
+  expect((await media.MediaAsset.findById(step._id)).quotaSlot).toBeUndefined();
   expect((await post(body, key)).status).toBe(201);
   expect(await recipes.Recipe.countDocuments({ authorId: a.user._id })).toBe(1);
   expect((await media.MediaAsset.findById(step._id)).status).toBe('attached');
@@ -562,7 +564,9 @@ it('RCP-49/53..60 soft delete keeps references, worker protects and internal res
   clock += 31 * 86400000;
   await worker().runOnce();
   expect((await media.MediaAsset.findById(cover._id)).status).toBe('attached');
-  expect((await media.MediaAsset.findById(step._id)).quotaSlot).toBeDefined();
+  const attachedStep = await media.MediaAsset.findById(step._id);
+  expect(attachedStep.status).toBe('attached');
+  expect(attachedStep.quotaSlot).toBeUndefined();
   const deleted = await recipes.Recipe.findById(r._id);
   const late = createRecipeService({
     Recipe: recipes.Recipe,
@@ -1009,4 +1013,226 @@ it('public author pages respect visibility before counting and use first publica
   const suspended = await authorList(a.user._id);
   expect(suspended.status).toBe(404);
   expect(suspended.body.error.code).toBe('USER_NOT_FOUND');
+});
+
+async function illustratedDraft() {
+  const cover = await upload();
+  const steps = [];
+  for (let order = 1; order <= 30; order++) {
+    const imageAssetId =
+      order <= 19 ? String((await upload('recipe_step'))._id) : null;
+    steps.push({ order, imageAssetId, instruction: 'Trộn đều nguyên liệu' });
+  }
+  return { coverImageAssetId: String(cover._id), steps };
+}
+it('allows two full 30-step drafts per owner, independent of the attached avatar and grace period', async () => {
+  const avatar = await upload('avatar');
+  const user = await identity.models.User.findById(a.user._id);
+  await media.lifecycle.attachMedia(a, {
+    assetId: avatar._id,
+    target: { kind: 'user_avatar', resourceId: String(user._id) },
+    expectedVersion: user.mediaVersion,
+  });
+  const ownerId = a.user._id;
+  for (let i = 0; i < 2; i++) {
+    const body = await illustratedDraft();
+    const created = await post(body);
+    expect(created.status).toBe(201);
+    expect(created.body.data.steps).toHaveLength(30);
+    expect(created.body.data.steps.filter((s) => s.imageAssetId)).toHaveLength(
+      19,
+    );
+    expect(created.body.data.coverImageAssetId).toBe(body.coverImageAssetId);
+    expect(
+      await media.MediaAsset.countDocuments({
+        ownerId,
+        quotaSlot: { $exists: true },
+      }),
+    ).toBe(0);
+  }
+  expect(
+    await media.MediaAsset.countDocuments({ ownerId, status: 'attached' }),
+  ).toBe(41);
+  const draft = await recipes.Recipe.findOne({ authorId: ownerId });
+  const replacement = await upload();
+  const result = await patch(draft, {
+    version: draft.version,
+    coverImageAssetId: String(replacement._id),
+  });
+  expect(result.status).toBe(200);
+  const retired = await media.MediaAsset.findById(draft.coverImageAssetId);
+  expect(retired.status).toBe('temporary');
+  expect(retired.everAttached).toBe(true);
+  expect(retired.expiresAt.getTime()).toBeGreaterThan(Date.now());
+  expect(retired.quotaSlot).toBeUndefined();
+  expect(
+    await media.MediaAsset.countDocuments({ ownerId, status: 'attached' }),
+  ).toBe(41);
+});
+
+it('rejects 21 placements before create or claims, includes omitted references, and serializes the last placement', async () => {
+  const body = await illustratedDraft();
+  const draft = await create(body);
+  const [x, y] = await Promise.all([
+    upload('recipe_step'),
+    upload('recipe_step'),
+  ]);
+  const steps = draft.steps.map(({ order, stepId }) => ({ order, stepId }));
+  const add = (asset, index) =>
+    steps.map((s, i) =>
+      i === index ? { ...s, imageAssetId: String(asset._id) } : s,
+    );
+  const overflow = await post({
+    ...body,
+    steps: body.steps.map((s, i) =>
+      i === 19 ? { ...s, imageAssetId: String(x._id) } : s,
+    ),
+  });
+  expect(overflow.status).toBe(422);
+  expect(overflow.body.error.code).toBe('RECIPE_IMAGE_LIMIT_EXCEEDED');
+  expect(await recipes.Recipe.countDocuments({ authorId: a.user._id })).toBe(1);
+  const failed = await patch(draft, {
+    version: draft.version,
+    steps: add(x, 19),
+  });
+  expect(failed.status).toBe(422);
+  expect(failed.body.error.code).toBe('RECIPE_IMAGE_LIMIT_EXCEEDED');
+  await expect(
+    media.lifecycle.attachMedia(a, {
+      assetId: x._id,
+      target: {
+        kind: 'recipe_step',
+        resourceId: String(draft._id),
+        stepId: steps[19].stepId,
+      },
+      expectedVersion: draft.version,
+    }),
+  ).rejects.toMatchObject({ code: 'RECIPE_IMAGE_LIMIT_EXCEEDED' });
+  const temporary = await media.MediaAsset.findById(x._id);
+  expect(temporary.attachmentIntent).toBeNull();
+  expect(temporary.quotaSlot).toBeDefined();
+  const removed = await patch(draft, {
+    version: draft.version,
+    coverImageAssetId: null,
+  });
+  expect(removed.status).toBe(200);
+  const version = removed.body.data.version;
+  const results = await Promise.all([
+    patch(draft, { version, steps: add(x, 19) }),
+    patch(draft, { version, steps: add(y, 20) }),
+  ]);
+  expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  const current = await recipes.Recipe.findById(draft._id);
+  expect(current.coverImageAssetId).toBeNull();
+  expect(current.steps.filter((s) => s.imageAssetId)).toHaveLength(20);
+  expect(
+    await media.MediaAsset.countDocuments({
+      ownerId: a.user._id,
+      quotaSlot: { $exists: true },
+    }),
+  ).toBe(1);
+  const cover = await upload();
+  const extra = await patch(current, {
+    version: current.version,
+    coverImageAssetId: String(cover._id),
+  });
+  expect(extra.body.error.code).toBe('RECIPE_IMAGE_LIMIT_EXCEEDED');
+});
+
+it('reclaims legacy attached and grace slots on upload while retaining unresolved and unused reservations', async () => {
+  const body = await illustratedDraft();
+  const draft = await create(body);
+  const ids = [
+    body.coverImageAssetId,
+    ...body.steps.map((s) => s.imageAssetId).filter(Boolean),
+  ];
+  expect(
+    (await patch(draft, { version: draft.version, coverImageAssetId: null }))
+      .status,
+  ).toBe(200);
+  for (const [quotaSlot, _id] of ids.entries())
+    await media.MediaAsset.updateOne({ _id }, { $set: { quotaSlot } });
+  const pending = await upload();
+  expect(
+    await media.MediaAsset.countDocuments({
+      ownerId: a.user._id,
+      quotaSlot: { $exists: true },
+    }),
+  ).toBe(1);
+  await media.MediaAsset.updateOne(
+    { _id: pending._id },
+    { $set: { status: 'pending_upload', uploadOutcome: 'uncertain' } },
+  );
+  const fresh = await upload();
+  await upload();
+  expect((await media.MediaAsset.findById(pending._id)).quotaSlot).toBe(
+    pending.quotaSlot,
+  );
+  expect((await media.MediaAsset.findById(fresh._id)).quotaSlot).toBe(
+    fresh.quotaSlot,
+  );
+  const result = await client.get('/api/v1/me/recipes/' + draft._id);
+  expect(result.body.data.steps[0].imageUrl).toContain(ids[1]);
+  expect((await media.MediaAsset.findById(ids[0])).everAttached).toBe(true);
+});
+
+it('publishes 20 images, keeps legacy overflow readable and allows the owner to correct it after unpublishing', async () => {
+  const draft = await create({
+    ...(await illustratedDraft()),
+    title: 'Bánh hành',
+    description: 'Bánh áp chảo với hành lá',
+    categoryId: String(category._id),
+    difficulty: 'easy',
+    servings: 2,
+    prepMinutes: 10,
+    cookMinutes: 15,
+    ingredients: [{ name: 'Hành lá', quantity: 2, unit: 'nhánh', order: 1 }],
+  });
+  const published = await recipes.publication.publish(a, draft._id, {
+    version: draft.version,
+  });
+  const extra = await upload('recipe_step');
+  const step = draft.steps[19];
+  await media.MediaAsset.updateOne(
+    { _id: extra._id },
+    {
+      $set: {
+        status: 'attached',
+        everAttached: true,
+        expiresAt: null,
+        attachedTo: {
+          kind: 'recipe_step',
+          resourceId: draft._id,
+          stepId: step.stepId,
+        },
+      },
+    },
+  );
+  await recipes.Recipe.updateOne(
+    { _id: draft._id },
+    { $set: { 'steps.19.imageAssetId': extra._id } },
+  );
+  const visible = await request(app).get('/api/v1/recipes/' + published.slug);
+  expect(visible.status).toBe(200);
+  expect(visible.body.data.steps[19].imageUrl).toContain(String(extra._id));
+  await expect(
+    recipes.publication.updatePublished(a, draft._id, {
+      version: published.version,
+      title: 'Bánh hành giòn',
+    }),
+  ).rejects.toMatchObject({ code: 'RECIPE_IMAGE_LIMIT_EXCEEDED' });
+  const unpublished = await recipes.publication.unpublish(a, draft._id, {
+    version: published.version,
+  });
+  await expect(
+    recipes.publication.publish(a, draft._id, { version: unpublished.version }),
+  ).rejects.toMatchObject({ code: 'RECIPE_IMAGE_LIMIT_EXCEEDED' });
+  const corrected = await patch(draft, {
+    version: unpublished.version,
+    coverImageAssetId: null,
+  });
+  expect(corrected.status).toBe(200);
+  expect(corrected.body.data.steps.filter((s) => s.imageAssetId)).toHaveLength(
+    20,
+  );
 });
