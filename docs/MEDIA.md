@@ -12,6 +12,14 @@ Cloudinary Node SDK v2 dùng Dynamic Folder Mode, `asset_folder` dưới root `r
 
 Recipe publish/unpublish đổi quyền qua gateway. Cả draft và published vẫn dùng authenticated storage. Avatar active hiện tại có gateway riêng. Thay hoặc gỡ ảnh đổi reference trước rồi giải phóng ảnh cũ theo grace. Save bị 409 giữ ảnh canonical cũ và giữ lựa chọn ở editor để rà soát. Upload không rõ kết quả chỉ kiểm tra lại bằng cùng file, purpose và key. Đổi phiên bỏ state tạm phía client. Preview ảnh cục bộ dùng Blob URL theo từng hàng có khóa ổn định. Cập nhật món đã đăng giữ đúng từng cặp slot/asset, kể cả khi đổi thứ tự bước. Thay ảnh yêu cầu chủ sở hữu xác nhận ngừng xuất bản, lưu attachment và xuất bản lại.
 
+## Tần suất tải ảnh
+
+`POST /api/v1/media/images` mặc định cho phép **30 yêu cầu mỗi 2 phút trên mỗi IP**. Sau khi xác thực, mỗi yêu cầu đi qua bộ giới hạn trước khi kiểm tra tệp và gọi provider. Yêu cầu sai định dạng vẫn tính lượt. Khi nhận `429 RATE_LIMITED`, chờ số giây trong `Retry-After` trước khi thử lại.
+
+`MEDIA_UPLOAD_RATE_LIMIT` mặc định là `30`. `MEDIA_UPLOAD_RATE_WINDOW_MS` nhận số nguyên từ `120000` đến `3600000` mili giây. Dùng `120000` cho 2 phút (mặc định), `300000` cho 5 phút hoặc `900000` để khôi phục 15 phút như trước. Khởi động lại backend sau khi đổi cấu hình. Không cần di chuyển dữ liệu.
+
+Render vẫn chỉ xử lý một lượt tải ảnh tại một thời điểm trên mỗi tiến trình (`429 MEDIA_BUSY`). Hết cửa sổ giới hạn không giải phóng 20 suất upload đang chờ của chủ sở hữu (`429 MEDIA_QUOTA_EXCEEDED`) và không thay đổi số ảnh cho phép trong một công thức.
+
 ## Hạn mức ảnh theo công thức
 
 Mỗi công thức có tối đa **20 ảnh**. Ảnh bìa chiếm một vị trí, mỗi bước có ảnh chiếm một vị trí. Công thức 30 bước có thể dùng một bìa và 19 ảnh bước. Bước chỉ có chữ và avatar không tính vào tổng. Mỗi món của cùng tác giả có giới hạn riêng. Thay ảnh tại cùng vị trí giữ nguyên tổng. Editor tính cả ảnh vừa chọn trên máy và chỉ khóa vị trí trống khi đạt ngưỡng.

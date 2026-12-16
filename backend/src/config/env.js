@@ -47,6 +47,12 @@ const schema = z
       .min(86400000)
       .max(90 * 86400000)
       .default(30 * 86400000),
+    MEDIA_UPLOAD_RATE_WINDOW_MS: z.coerce
+      .number()
+      .int()
+      .min(120000)
+      .max(3600000)
+      .default(120000),
     MEDIA_UPLOAD_RATE_LIMIT: z.coerce
       .number()
       .int()

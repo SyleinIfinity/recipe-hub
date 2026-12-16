@@ -481,40 +481,55 @@ it('MED-23 query, remote URL and bad key rejected', async () => {
     ).status,
   ).toBe(400);
 });
-it('MED-rate rate limit happens before provider', async () => {
-  const limited = await createMedia({
-    connection: db.connection,
-    identity,
-    config: { ...config, MEDIA_UPLOAD_RATE_LIMIT: 30 },
-    storage,
-  });
-  const limitedApp = createApp({ identity, media: limited, config, logger });
-  const session = await identity.sessions.create(actor.user);
-  const client = request.agent(limitedApp);
-  const cookie = `${identity.security.sessionCookie}=${session.token}`;
-  const t = (await client.get('/api/v1/auth/csrf').set('Cookie', cookie)).body
-    .data.csrfToken;
-  for (let i = 0; i < 30; i++)
-    expect(
-      (
-        await client
-          .post('/api/v1/media/images')
-          .set('Cookie', cookie)
-          .set('X-CSRF-Token', t)
-          .set('Idempotency-Key', 'invalid')
-      ).status,
-    ).toBe(400);
-  expect(
-    (
-      await client
-        .post('/api/v1/media/images')
-        .set('Cookie', cookie)
-        .set('X-CSRF-Token', t)
-        .set('Idempotency-Key', randomUUID())
-    ).status,
-  ).toBe(429);
-  expect((await request(limitedApp).get('/health/live')).status).toBe(200);
-});
+it.each([
+  { seconds: 120, overrides: {} },
+  { seconds: 300, overrides: { MEDIA_UPLOAD_RATE_WINDOW_MS: 300000 } },
+])(
+  'MED-rate limits uploads before provider over $seconds seconds',
+  async ({ seconds, overrides }) => {
+    const limited = await createMedia({
+      connection: db.connection,
+      identity,
+      config: {
+        ...config,
+        MEDIA_UPLOAD_RATE_LIMIT: 30,
+        ...overrides,
+      },
+      storage,
+    });
+    const limitedApp = createApp({ identity, media: limited, config, logger });
+    const session = await identity.sessions.create(actor.user);
+    const client = request.agent(limitedApp);
+    const cookie = `${identity.security.sessionCookie}=${session.token}`;
+    const issued = await client.get('/api/v1/auth/csrf').set('Cookie', cookie);
+    expect(issued.headers['ratelimit-policy']).toContain('w=900;');
+    const t = issued.body.data.csrfToken;
+    for (let i = 0; i < 30; i++)
+      expect(
+        (
+          await client
+            .post('/api/v1/media/images')
+            .set('Cookie', cookie)
+            .set('X-CSRF-Token', t)
+            .set('Idempotency-Key', 'invalid')
+        ).status,
+      ).toBe(400);
+    const blocked = await client
+      .post('/api/v1/media/images')
+      .set('Cookie', cookie)
+      .set('X-CSRF-Token', t)
+      .set('Idempotency-Key', randomUUID());
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error.code).toBe('RATE_LIMITED');
+    expect(blocked.headers['ratelimit-policy']).toContain(
+      `q=30; w=${seconds};`,
+    );
+    const retryAfter = Number(blocked.headers['retry-after']);
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(retryAfter).toBeLessThanOrEqual(seconds);
+    expect((await request(limitedApp).get('/health/live')).status).toBe(200);
+  },
+);
 it('MED-30 distinct public IDs cannot claim one provider asset identity', async () => {
   const a = await service().uploadImage(actor, raw(), 'avatar', randomUUID());
   const duplicate = a.toObject();

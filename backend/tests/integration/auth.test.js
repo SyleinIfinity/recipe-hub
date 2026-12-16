@@ -428,6 +428,7 @@ it('AUTH-28 rate limit login and leave health unaffected', async () => {
   });
   expect(res.status).toBe(429);
   expect(res.headers['retry-after']).toBeDefined();
+  expect(res.headers['ratelimit-policy']).toContain('q=1; w=900;');
   expect((await client.get('/health/live')).status).toBe(200);
 });
 it('AUTH-29 two sessions coexist; logout revokes only one', async () => {
