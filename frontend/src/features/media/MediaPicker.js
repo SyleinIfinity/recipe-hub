@@ -130,15 +130,19 @@ export function MediaPicker({
       setMessage(
         error.mutationOutcomeUncertain
           ? 'Chưa rõ ảnh đã tải lên chưa. Bạn có thể kiểm tra lại lần tải này.'
-          : error.code === 'CSRF_INVALID'
-            ? 'Phiên bảo vệ thay đổi. Tải lại trang trước khi tiếp tục.'
-            : error.status === 413
-              ? 'Ảnh vượt giới hạn dung lượng.'
-              : error.status === 415 || error.status === 422
-                ? 'Ảnh không hợp lệ hoặc bị hỏng.'
-                : error.status === 409
-                  ? 'Lần tải ảnh này cần được kiểm tra lại.'
-                  : 'Chưa tải được ảnh. Kiểm tra kết nối hoặc dịch vụ ảnh.',
+          : error.code === 'MEDIA_QUOTA_EXCEEDED'
+            ? 'Đã hết lượt giữ ảnh tạm. Hãy lưu các ảnh đã tải lên hoặc chờ hệ thống dọn ảnh tạm.'
+            : error.status === 429
+              ? 'Đang giới hạn lượt tải ảnh. Vui lòng thử lại sau.'
+              : error.code === 'CSRF_INVALID'
+                ? 'Phiên bảo vệ thay đổi. Tải lại trang trước khi tiếp tục.'
+                : error.status === 413
+                  ? 'Ảnh vượt giới hạn dung lượng.'
+                  : error.status === 415 || error.status === 422
+                    ? 'Ảnh không hợp lệ hoặc bị hỏng.'
+                    : error.status === 409
+                      ? 'Lần tải ảnh này cần được kiểm tra lại.'
+                      : 'Chưa tải được ảnh. Kiểm tra kết nối hoặc dịch vụ ảnh.',
       );
       if (!error.mutationOutcomeUncertain && error.status !== 409)
         intent.current = null;
@@ -190,7 +194,9 @@ export function MediaPicker({
               disabled: disabled || lock.current || uncertain,
               onChange: async (e) => {
                 const next = e.target.files?.[0];
-                if (!next) return;
+                if (!next || disabled) return;
+                // Reserve the editor while reading the file so two pickers cannot take the last placement.
+                onBusy(1);
                 try {
                   await validateMediaFile(next, purpose);
                   if (active.current) {
@@ -205,8 +211,10 @@ export function MediaPicker({
                     setMessage(error.message);
                     setState('error');
                   }
+                } finally {
+                  onBusy(-1);
+                  e.target.value = '';
                 }
-                e.target.value = '';
               },
             }),
           ),

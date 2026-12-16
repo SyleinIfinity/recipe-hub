@@ -12,11 +12,28 @@ Cloudinary Node SDK v2 dùng Dynamic Folder Mode, `asset_folder` dưới root `r
 
 Recipe publish/unpublish đổi quyền qua gateway. Cả draft và published vẫn dùng authenticated storage. Avatar active hiện tại có gateway riêng. Thay hoặc gỡ ảnh đổi reference trước rồi giải phóng ảnh cũ theo grace. Save bị 409 giữ ảnh canonical cũ và giữ lựa chọn ở editor để rà soát. Upload không rõ kết quả chỉ kiểm tra lại bằng cùng file, purpose và key. Đổi phiên bỏ state tạm phía client. Preview ảnh cục bộ dùng Blob URL theo từng hàng có khóa ổn định. Cập nhật món đã đăng giữ đúng từng cặp slot/asset, kể cả khi đổi thứ tự bước. Thay ảnh yêu cầu chủ sở hữu xác nhận ngừng xuất bản, lưu attachment và xuất bản lại.
 
+## Hạn mức ảnh theo công thức
+
+Mỗi công thức có tối đa **20 ảnh**. Ảnh bìa chiếm một vị trí, mỗi bước có ảnh chiếm một vị trí. Công thức 30 bước có thể dùng một bìa và 19 ảnh bước. Bước chỉ có chữ và avatar không tính vào tổng. Mỗi món của cùng tác giả có giới hạn riêng. Thay ảnh tại cùng vị trí giữ nguyên tổng. Editor tính cả ảnh vừa chọn trên máy và chỉ khóa vị trí trống khi đạt ngưỡng.
+
+Server kiểm tra trước khi tạo bản ghi chờ, khi tiếp tục tạo và trước khi gắn ảnh. PATCH tính cả ảnh được giữ từ phiên bản đã đọc theo `stepId`. CAS theo version chặn hai lần ghi cùng thêm ảnh cuối. Xuất bản và cập nhật nội dung công khai cũng kiểm tra giới hạn. Sao chép chỉ lấy nội dung chữ.
+
+### Nâng cấp dữ liệu cũ
+
+Trước đây mọi ảnh đã gắn và ảnh trong thời gian chờ dọn vẫn chiếm `quotaSlot` của tài khoản. Khi nâng cấp, dùng cùng phiên bản mới cho API và worker. Giữ nguyên index. Trước lần đặt chỗ upload mới, backend đối soát các slot có số của riêng chủ sở hữu. Thao tác chỉ bỏ `quotaSlot` trên ảnh có kết quả upload `confirmed`, không có intent hoặc lease đang giữ, thuộc một trong hai nhóm sau.
+
+- Ảnh ở trạng thái `attached`.
+- Ảnh từng gắn (`everAttached: true`) đang ở `temporary`, `pending_delete` hoặc `delete_failed`.
+
+Đối soát có thể chạy lại sau gián đoạn. Không cần chạy script trên Atlas. Giữ nguyên URL, ID, thời gian hết hạn, lịch dọn, metadata và file Cloudinary. Nếu quay lại backend cũ, các slot đã giải phóng không tự khôi phục và ảnh gắn sau khi quay lại có thể tiếp tục chiếm slot.
+
+Công thức cũ vượt giới hạn vẫn đọc được theo quyền hiện hành. Chủ sở hữu ngừng xuất bản nếu cần, chọn ảnh cần gỡ để còn tối đa 20 rồi lưu bản nháp. Hệ thống từ chối lưu hoặc xuất bản khi còn vượt giới hạn, giữ nguyên dữ liệu cũ cho đến khi chủ sở hữu xác nhận thay đổi.
+
 ## Cleanup và reconciliation
 
 - Registry theo dõi `pending_upload → temporary → attached` và `pending_delete → deleted` hoặc `delete_failed`. Temporary chưa Save sẽ hết hạn. Tháo attachment cũ áp grace mặc định 30 ngày. Khi chủ sở hữu xóa nháp, hệ thống giữ ảnh để hỗ trợ khôi phục trong hạn. Xóa mềm qua quyết định quản trị tháo ảnh bìa và ảnh từng bước cùng lần CAS đánh dấu xóa. Worker phát hiện asset attached mất reference, kiểm tra cả User và Recipe rồi áp grace. Thao tác admin không gọi provider trực tiếp.
-- Có 20 quota slot mỗi owner. Chỉ trả slot khi provider rejection hoặc deletion được xác nhận. DELETE media kiểm reference User/Recipe, gồm món xóa mềm. `202` xác nhận nhận yêu cầu xử lý. Trạng thái `deleted` xác nhận đã dọn.
-- Worker dùng lease, retry hữu hạn, canonical check, intent và fence. Outcome chưa rõ giữ metadata và slot để đối soát. Fake Map giữa các process không phải bằng chứng ảnh biến mất.
+- Mỗi chủ sở hữu có 20 suất upload đang chờ, dùng chung cho avatar, bìa và bước. Khi CAS thành công hoặc đối soát xác nhận đã gắn, thao tác chuyển sang `attached` đồng thời bỏ slot. Ảnh từng gắn giữ thời gian chờ dọn khi bị thay thế. Upload chưa từng gắn giữ slot cho tới khi xác nhận gắn, từ chối hoặc xóa tại provider. DELETE media kiểm reference User/Recipe, gồm món xóa mềm. `202` xác nhận nhận yêu cầu xử lý. Trạng thái `deleted` xác nhận đã dọn.
+- Worker dùng lease, retry hữu hạn, canonical check, intent và fence. Upload chưa rõ kết quả giữ metadata và slot để đối soát. Lỗi dọn ảnh đã từng gắn giữ metadata để thử lại. Fake Map giữa các process không phải bằng chứng ảnh biến mất.
 - Khi bật `MEDIA_CLEANUP_ENABLED`, scheduler có thể dùng Cloudinary authenticated ở production. CLI cleanup thủ công tiếp tục giới hạn ở fake/local. [Server wiring](../backend/src/server.js) · [Cleanup worker](../backend/src/modules/media/media-cleanup.js) · [CLI](../backend/scripts/media-cleanup.js)
 
 ## Phạm vi kiểm chứng

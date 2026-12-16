@@ -9,6 +9,19 @@ import {
 const fail = (status, code, message) => {
   throw new AppError(status, code, message);
 };
+// The canonical CAS (or recovery read) has confirmed this attachment.
+function confirmedAttachment(target) {
+  return {
+    $set: {
+      status: 'attached',
+      attachedTo: target,
+      attachmentIntent: null,
+      everAttached: true,
+      expiresAt: null,
+    },
+    $unset: { quotaSlot: 1 },
+  };
+}
 export function createMediaLifecycle({
   MediaAsset,
   service,
@@ -74,6 +87,7 @@ export function createMediaLifecycle({
             everAttached: true,
             expiresAt: new Date(+now() + grace),
           },
+          $unset: { quotaSlot: 1 },
         },
       ),
     );
@@ -95,19 +109,9 @@ export function createMediaLifecycle({
         'attachmentIntent.token': intent.token,
         status: 'temporary',
       },
-      {
-        $set: {
-          attachmentIntent: null,
-          ...(committed
-            ? {
-                status: 'attached',
-                attachedTo: intent.target,
-                everAttached: true,
-                expiresAt: null,
-              }
-            : {}),
-        },
-      },
+      committed
+        ? confirmedAttachment(intent.target)
+        : { $set: { attachmentIntent: null } },
       { returnDocument: 'after' },
     );
     if (result && committed && intent.oldAssetId) {
@@ -125,7 +129,9 @@ export function createMediaLifecycle({
   ) {
     target = targetInput(target, expectedVersion);
     const asset = await validateAttachableAsset(actor, assetId, target);
-    const canonical = await references.read(target, actor.user._id);
+    const canonical = await references.read(target, actor.user._id, {
+      attachAtVersion: expectedVersion,
+    });
     if (canonical.version !== expectedVersion)
       fail(409, 'VERSION_CONFLICT', 'Resource version conflict');
     const token = randomUUID();
@@ -183,15 +189,7 @@ export function createMediaLifecycle({
           status: 'temporary',
           'attachmentIntent.token': token,
         },
-        {
-          $set: {
-            status: 'attached',
-            attachedTo: target,
-            attachmentIntent: null,
-            everAttached: true,
-            expiresAt: null,
-          },
-        },
+        confirmedAttachment(target),
         { returnDocument: 'after' },
       );
       if (!result) throw new Error('Attachment requires reconciliation');
@@ -323,15 +321,7 @@ export function createMediaLifecycle({
             status: 'temporary',
             'attachmentIntent.token': asset.attachmentIntent.token,
           },
-          {
-            $set: {
-              status: 'attached',
-              attachedTo: asset.attachmentIntent.target,
-              attachmentIntent: null,
-              everAttached: true,
-              expiresAt: null,
-            },
-          },
+          confirmedAttachment(asset.attachmentIntent.target),
           { returnDocument: 'after' },
         );
         if (!done) throw new Error('Attachment finalize conflict');

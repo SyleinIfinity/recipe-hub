@@ -126,3 +126,9 @@ Trên working tree sau `e7e392f`, Firefox 159.0 chạy cùng Express và MongoDB
 - Firefox đo độ tương phản chữ từ CSS thực tế tại tiêu đề, liên kết điều hướng, nhãn trạng thái, thông tin vai trò và nút có trong fixture. Tỉ lệ nhỏ nhất đo được là 5,88:1 ở khu quản trị và 6,31:1 tại trang đăng nhập. Kịch bản còn bật forced colors và reduced motion khi đi từ drawer quản trị sang menu mobile của website.
 - Regression local ngày 03/12/2026 đạt 617/617 unit và component, 447/447 integration và 46/46 Firefox E2E. OpenAPI khớp 87 path, 108 operation và 73 schema. Sau khi gom các token CSS và bổ sung kiểm tra tương phản, đã chạy lại lint, format, build frontend và hành trình WO12.
 - Bằng chứng trước/sau bao gồm tất cả tám trang quản trị và cổng đăng nhập. Thiết bị vật lý, trình đọc màn hình và môi trường production nằm ngoài lượt kiểm tra local này. [Ảnh Firefox](screenshots/README.md#không-gian-quản-trị-wo12)
+
+## Hạn mức ảnh công thức
+
+Chạy `npm run test:integration -- backend/tests/integration/recipe.test.js backend/tests/integration/publication.test.js backend/tests/integration/media.test.js backend/tests/integration/media-lifecycle.test.js` với MongoDB test và fake storage. Các ca kiểm tra hai món 30 bước có tổng 40 ảnh cùng một avatar, thay và gỡ ảnh, tranh chấp vị trí cuối, lỗi 422 trước khi ghi, giữ slot khi chưa rõ kết quả rồi trả slot sau recovery. Fixture cũ kiểm tra đối soát slot khi upload và quyền đọc món vượt mức trước khi tác giả sửa. Suite media kiểm tra 24 yêu cầu đồng thời với 20 suất.
+
+Chạy `npm run test:unit -- frontend/tests/editor.test.js frontend/tests/media.test.js` để kiểm tra bộ đếm khi chọn, thay, gỡ hoặc hủy ảnh, khóa vị trí trống và retry cùng khóa upload. Chạy toàn bộ Firefox bằng `npm run test:e2e` sau integration.

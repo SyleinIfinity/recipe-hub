@@ -513,3 +513,54 @@ it('compares whole ingredient and step groups and does not infer media slot move
     ),
   ).toMatchObject({ restricted: true, suggested: '' });
 });
+
+it('counts cover, saved and pending step photos once, locks only empty slots at 20, and frees removed slots', async () => {
+  const draft = {
+    ...recipe(),
+    coverImageAssetId: id,
+    coverImageUrl: '/images/' + id,
+    steps: Array.from({ length: 20 }, (_, i) => ({
+      stepId: crypto.randomUUID(),
+      order: i + 1,
+      instruction: 'Trộn đều',
+      imageAssetId: i < 19 ? String(i + 1).padStart(24, '0') : null,
+    })),
+  };
+  vi.stubGlobal(
+    'URL',
+    Object.assign(URL, {
+      createObjectURL: () => 'blob:preview',
+      revokeObjectURL: vi.fn(),
+    }),
+  );
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url) => response(url.includes('/me/recipes/') ? draft : [])),
+  );
+  render(h(EditorScreen, { recipeId: id, session }));
+  await screen.findByText('20/20 ảnh');
+  const cover = screen.getByLabelText('Chọn ảnh bìa');
+  const last = screen.getByLabelText('Chọn ảnh bước 20');
+  expect(cover.disabled).toBe(false);
+  expect(screen.getByLabelText('Chọn ảnh bước 1').disabled).toBe(false);
+  expect(last.disabled).toBe(true);
+  const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  const file = new File([png], 'a.png', { type: 'image/png' });
+  file.arrayBuffer = async () => png.buffer;
+  fireEvent.change(cover, { target: { files: [file] } });
+  await screen.findByAltText('Xem trước cục bộ: Ảnh bìa');
+  expect(screen.getByText('20/20 ảnh')).toBeTruthy();
+  fireEvent.click(screen.getByText('Gỡ ảnh bìa'));
+  expect(screen.getByText('19/20 ảnh')).toBeTruthy();
+  expect(last.disabled).toBe(false);
+  fireEvent.change(last, { target: { files: [file] } });
+  await screen.findByText('20/20 ảnh');
+  expect(cover.disabled).toBe(true);
+  expect(last.disabled).toBe(false);
+  fireEvent.click(screen.getByText('Bỏ lựa chọn ảnh bước 20'));
+  expect(screen.getByText('19/20 ảnh')).toBeTruthy();
+  expect(cover.disabled).toBe(false);
+  expect(
+    recipeError({ code: 'RECIPE_IMAGE_LIMIT_EXCEEDED', status: 422 }),
+  ).toContain('20 ảnh');
+});

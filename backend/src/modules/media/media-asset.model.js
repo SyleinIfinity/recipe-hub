@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 const { Schema } = mongoose;
+export const MAX_OUTSTANDING_UPLOADS = 20;
 const integer = { type: Number, min: 1, validate: Number.isInteger };
 export function createMediaAssetModel(connection) {
   if (connection.models.MediaAsset) return connection.models.MediaAsset;
@@ -94,7 +95,12 @@ export function createMediaAssetModel(connection) {
       leaseToken: { type: String, default: null },
       leaseUntil: { type: Date, default: null },
       reconcileAttempts: { type: Number, default: 0 },
-      quotaSlot: { type: Number, min: 0, max: 19, validate: Number.isInteger },
+      quotaSlot: {
+        type: Number,
+        min: 0,
+        max: MAX_OUTSTANDING_UPLOADS - 1,
+        validate: Number.isInteger,
+      },
     },
     { timestamps: true, collection: 'media_assets', strict: 'throw' },
   );

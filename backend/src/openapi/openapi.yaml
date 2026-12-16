@@ -1492,7 +1492,9 @@ paths:
         Requires dynamic mode and authenticated policy. BE-08 local fake provider only; live
         Cloudinary requires validated credentials and authenticated dynamic-folder policy. Exactly
         one file/purpose. Reuse UUID key for retries with identical bytes/purpose. Pending identity
-        is retained for reconciliation; URL is null.
+        is retained for reconciliation; URL is null. Each owner has 20 outstanding upload
+        reservations across purposes. Confirmed attachment releases the reservation.
+        Each recipe independently allows 20 cover and step images in total.
       security:
         - SessionCookie: []
       parameters:
@@ -1569,7 +1571,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '429':
-          description: Upload rate, process capacity or 20 outstanding quota exceeded.
+          description: Upload rate, process capacity or MEDIA_QUOTA_EXCEEDED (20 outstanding uploads).
           content:
             application/json:
               schema:
@@ -1886,9 +1888,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '422':
-          description:
-            Invalid input, session/CSRF, ownership, version/idempotency conflict or unavailable
-            persistence/reconciliation.
+          description: Invalid draft or media references. RECIPE_IMAGE_LIMIT_EXCEEDED when the resulting recipe has more than 20 images including the cover.
           content:
             application/json:
               schema:
@@ -2404,9 +2404,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '422':
-          description:
-            Invalid input, session/CSRF, ownership, version/idempotency conflict or unavailable
-            persistence/reconciliation.
+          description: Invalid draft or media references. RECIPE_IMAGE_LIMIT_EXCEEDED when the resulting recipe has more than 20 images including the cover.
           content:
             application/json:
               schema:
@@ -2556,6 +2554,8 @@ paths:
       description: >
         Strict editable fields and expected version. Omitted fields and existing images on
         identified steps are preserved. Canonical cover and step image references must match.
+        More than 20 resulting images returns 422 RECIPE_IMAGE_LIMIT_EXCEEDED.
+        Unpublish and reduce existing excess images in the draft before republishing.
         Validate the whole proposed publication and commit its content, search fields and
         total duration in one compare-and-swap. Slug, author and first publication time persist.
       security: [{ SessionCookie: [] }]
@@ -2826,7 +2826,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '422':
-          description: RECIPE_NOT_PUBLISHABLE with field/code details or invalid body
+          description: RECIPE_IMAGE_LIMIT_EXCEEDED above 20 cover and step images, RECIPE_NOT_PUBLISHABLE with field/code details or invalid body
           content:
             application/json:
               schema:
@@ -9738,6 +9738,7 @@ components:
       required:
         - order
     RecipeDraftInput:
+      description: Up to 20 image placements across the optional cover and all non-null step images. Text-only steps count only toward the 30-step limit.
       type: object
       additionalProperties: false
       properties:
@@ -9810,6 +9811,7 @@ components:
           items:
             $ref: '#/components/schemas/RecipeStepInput'
     RecipeDraftUpdate:
+      description: Up to 20 cover and step images after applying the patch, including retained images on identified steps.
       type: object
       additionalProperties: false
       properties:
