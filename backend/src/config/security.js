@@ -53,9 +53,9 @@ export function createSecurity(config) {
       res.clearCookie(sessionCookie, cookieOptions);
       res.clearCookie(csrfCookie, cookieOptions);
     },
-    limit(max = config.AUTH_RATE_LIMIT) {
+    limit(max = config.AUTH_RATE_LIMIT, windowMs = config.AUTH_RATE_WINDOW_MS) {
       return rateLimit({
-        windowMs: config.AUTH_RATE_WINDOW_MS,
+        windowMs,
         limit: max,
         keyGenerator: (req) =>
           ipKeyGenerator(req.verifiedClientIp || req.socket.remoteAddress),

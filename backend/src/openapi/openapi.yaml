@@ -1571,7 +1571,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '429':
-          description: Upload rate, process capacity or MEDIA_QUOTA_EXCEEDED (20 outstanding uploads).
+          description: >-
+            RATE_LIMITED (default 30 requests per IP per 120 seconds), MEDIA_BUSY
+            (process capacity) or MEDIA_QUOTA_EXCEEDED (20 outstanding uploads).
+          headers:
+            Retry-After:
+              description: Seconds until retry for RATE_LIMITED only.
+              schema:
+                type: integer
+                minimum: 0
           content:
             application/json:
               schema:

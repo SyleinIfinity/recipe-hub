@@ -6,9 +6,8 @@ import { multipart, mediaHeaders } from './media.validation.js';
 export function mediaRoutes(
   controller,
   requireAuth,
-  security,
+  uploadLimiter,
   assertEnabled = () => {},
-  uploadRateLimit = 30,
   uploadConcurrency = 4,
 ) {
   const router = Router();
@@ -40,7 +39,7 @@ export function mediaRoutes(
   router.post(
     '/media/images',
     requireAuth,
-    security.limit(uploadRateLimit),
+    uploadLimiter,
     (_req, _res, next) => {
       assertEnabled();
       next();
