@@ -74,9 +74,11 @@ export async function createMedia({
     router: mediaRoutes(
       createMediaController(service, lifecycle),
       authenticate(identity.sessions, identity.security.sessionCookie),
-      identity.security,
+      identity.security.limit(
+        config.MEDIA_UPLOAD_RATE_LIMIT,
+        config.MEDIA_UPLOAD_RATE_WINDOW_MS,
+      ),
       service.assertEnabled,
-      config.MEDIA_UPLOAD_RATE_LIMIT,
       config.RENDER === 'true' ? 1 : 4,
     ),
   };

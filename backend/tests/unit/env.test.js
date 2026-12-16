@@ -10,9 +10,34 @@ describe('environment validation', () => {
     expect(parseEnv(development)).toMatchObject({
       NODE_ENV: 'development',
       PORT: 3000,
+      MEDIA_UPLOAD_RATE_LIMIT: 30,
+      MEDIA_UPLOAD_RATE_WINDOW_MS: 120000,
+      AUTH_RATE_WINDOW_MS: 900000,
       DB_NAME: 'recipe-hub',
     });
   });
+  it('configures upload and authentication windows independently', () => {
+    expect(
+      parseEnv({ ...development, AUTH_RATE_WINDOW_MS: '600000' }),
+    ).toMatchObject({
+      AUTH_RATE_WINDOW_MS: 600000,
+      MEDIA_UPLOAD_RATE_WINDOW_MS: 120000,
+    });
+    expect(
+      parseEnv({ ...development, MEDIA_UPLOAD_RATE_WINDOW_MS: '300000' }),
+    ).toMatchObject({
+      AUTH_RATE_WINDOW_MS: 900000,
+      MEDIA_UPLOAD_RATE_WINDOW_MS: 300000,
+    });
+  });
+  it.each(['', 'abc', '0', '-1', '119999', '120000.5', '3600001'])(
+    'rejects invalid media upload window %s',
+    (value) => {
+      expect(() =>
+        parseEnv({ ...development, MEDIA_UPLOAD_RATE_WINDOW_MS: value }),
+      ).toThrow('MEDIA_UPLOAD_RATE_WINDOW_MS');
+    },
+  );
   it('accepts an isolated test database', () => {
     expect(
       parseEnv({

@@ -58,4 +58,6 @@ Render chỉ nhận API từ Vercel qua origin secret riêng. Backend so khớp 
 
 Một origin HTTPS production chính xác dùng cho CSRF và liên kết email. Cookie host-only, Secure, HttpOnly, SameSite=Lax và RBAC phía API vẫn áp dụng. Limiter lưu trong bộ nhớ của một instance Free và reset khi process khởi động lại. Rate limit của provider vẫn áp dụng độc lập.
 
+Đăng nhập, cấp CSRF, tìm kiếm và các thao tác cộng đồng giữ các bộ đếm riêng theo IP với cửa sổ `AUTH_RATE_WINDOW_MS` (mặc định 900000 ms). Chỉ [tải ảnh](MEDIA.md#tần-suất-tải-ảnh) dùng `MEDIA_UPLOAD_RATE_WINDOW_MS` (mặc định 120000 ms). Cả hai dùng chung cách xác định IP tin cậy.
+
 Resend dùng HTTPS, hai khóa domain riêng và deadline cho mỗi lần gửi. Transport có tối đa hai lần thử cho lỗi mạng/5xx, giữ cùng payload và Idempotency-Key; từ chối vĩnh viễn hoặc rate limit kết thúc lượt gửi. Auth service giữ hành vi hiện hành khi không xác nhận được delivery và không tiết lộ email đã đăng ký. Chương trình operator có thể gửi bản kết quả kiểm tra tổng hợp đến đúng địa chỉ hỗ trợ. Giao diện public không nhận địa chỉ gửi, nội dung mail tùy ý hoặc khóa provider. Domain tracking của sender xác thực cần tắt trong Resend. [Provider](../backend/src/integrations/resend.js) · [Hướng dẫn kiểm tra](DEVELOPMENT.md#triển-khai-miễn-phí-lên-render-và-vercel)

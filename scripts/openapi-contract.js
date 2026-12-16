@@ -116,7 +116,7 @@ export function currentRouteInventory() {
       ingredientRoutes(controller, pass),
     ],
   };
-  const media = { router: mediaRoutes(controller, pass, security) };
+  const media = { router: mediaRoutes(controller, pass, pass) };
   const recipes = {
     router: recipeRoutes(controller, pass),
     favoriteRouter: favoriteRoutes(controller, pass, pass),
