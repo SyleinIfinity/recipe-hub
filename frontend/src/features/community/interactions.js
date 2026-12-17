@@ -229,23 +229,33 @@ export function useInteractionRefresh() {
   return useContext(PageContext)?.refresh;
 }
 
+function actionCount(count) {
+  return h(
+    'span',
+    { className: 'action-count' },
+    Number.isInteger(count) ? count : null,
+  );
+}
+
 export function RecipeActions({ recipe, onComments, expanded }) {
   const page = useContext(PageContext);
+  const id = recipe.recipeId;
+  const member = page?.members.get(id);
+  const [lastMember, setLastMember] = useState(member);
+  useEffect(() => {
+    if (member) setLastMember(member);
+  }, [member]);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState('');
   if (!page) return null;
-  const {
-    members,
-    membership,
-    pending,
-    change,
-    refresh,
-    summaries,
-    session,
-    retry,
-  } = page;
-  const id = recipe.recipeId,
-    member = members.get(id);
+  const { membership, pending, change, refresh, summaries, session, retry } =
+    page;
+  // Keep the previous label during a re-read within the same session and recipe.
+  // Only the current membership can enable a control or confirm aria-pressed.
+  const displayMember =
+    membership.status === 'loading' && lastMember?.recipeId === id
+      ? lastMember
+      : member;
   const summary = Object.hasOwn(summaries, id)
     ? summaries[id].summary
     : recipe.interactionSummary;
@@ -276,6 +286,7 @@ export function RecipeActions({ recipe, onComments, expanded }) {
     const checked = member?.[kind],
       isPending = pending[id] === kind;
     const unknown = !guest && typeof checked !== 'boolean';
+    const label = displayMember?.[kind] ? active : inactive;
     const text = isPending
       ? kind === 'saved'
         ? 'Đang lưu…'
@@ -284,14 +295,16 @@ export function RecipeActions({ recipe, onComments, expanded }) {
         ? kind === 'saved'
           ? 'Kiểm tra đã lưu…'
           : 'Kiểm tra lượt thích…'
-        : checked
-          ? active
-          : inactive;
+        : label;
     const content = [
-      h(Icon, { key: 'icon', name: icon, size: 19 }),
-      h('span', { key: 'text' }, text),
-      Number.isInteger(count) &&
-        h('span', { key: 'count', className: 'action-count' }, count),
+      h(Icon, { name: icon, size: 19 }),
+      h(
+        'span',
+        { className: 'action-label' },
+        h('span', { 'aria-hidden': true }, active),
+        h('span', null, label),
+      ),
+      kind === 'favorited' && actionCount(count),
     ];
     if (guest)
       return h(
@@ -309,6 +322,7 @@ export function RecipeActions({ recipe, onComments, expanded }) {
         type: 'button',
         className: 'recipe-action',
         'aria-label': text,
+        'aria-busy': isPending || (unknown && membership.status === 'loading'),
         'aria-pressed': typeof checked === 'boolean' ? checked : undefined,
         disabled: typeof checked !== 'boolean' || !!pending[id],
         onClick: () => toggle(kind),
@@ -340,9 +354,8 @@ export function RecipeActions({ recipe, onComments, expanded }) {
             onClick: onComments,
           },
           h(Icon, { name: 'comment', size: 19 }),
-          'Bình luận',
-          Number.isInteger(summary?.commentCount) &&
-            h('span', { className: 'action-count' }, summary.commentCount),
+          h('span', { className: 'action-label' }, 'Bình luận'),
+          actionCount(summary?.commentCount),
         ),
       toggleButton('saved', 'bookmark', 'Lưu', 'Đã lưu'),
     ),

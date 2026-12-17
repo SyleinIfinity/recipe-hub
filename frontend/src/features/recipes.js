@@ -1,4 +1,4 @@
-import { AttributionNote, splitAttribution } from './attribution.js';
+import { splitAttribution } from './attribution.js';
 import { difficulties, RecipeCard } from '../components/kitchen/RecipeCard.js';
 export { difficulties, RecipeCard };
 import { PublicCollections, CollectionPicker } from './collections.js';
@@ -313,7 +313,7 @@ export function CommunityPostDetail({ slug, session }) {
 
 function PostDetailBody({ recipe: r, category, session }) {
   const refresh = useInteractionRefresh();
-  const { intro, attribution } = splitAttribution(r.description);
+  const { intro } = splitAttribution(r.description);
   const authorHref = profileHref(r.author);
   const fullRecipeHref = '/recipes/' + encodeURIComponent(r.slug);
   const owner =
@@ -421,7 +421,6 @@ function PostDetailBody({ recipe: r, category, session }) {
             'Xem công thức',
           ),
         ),
-        attribution && h(AttributionNote, { text: attribution }),
       ),
       h(
         'aside',
@@ -465,7 +464,7 @@ export function RecipeContent({
   const [stepsOpen, setStepsOpen] = useState(!collapsibleSteps);
   const authorHref = !preview && profileHref(r.author);
   const picture = renderImage || ((url) => h(RecipeImage, { url }));
-  const { intro, attribution } = splitAttribution(r.description);
+  const { intro } = splitAttribution(r.description);
   const sortedSteps = r.steps.toSorted((a, b) => a.order - b.order);
   return h(
     'article',
@@ -652,7 +651,6 @@ export function RecipeContent({
               ),
             ),
         ),
-        attribution && h(AttributionNote, { text: attribution }),
       ),
       aside &&
         h(

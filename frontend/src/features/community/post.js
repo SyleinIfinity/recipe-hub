@@ -31,6 +31,9 @@ export function RecipePostContent({
         : href;
   const published =
     recipe.publishedAt && Number.isFinite(Date.parse(recipe.publishedAt));
+  const { intro } = splitAttribution(recipe.summary || recipe.description, {
+    truncated: recipe.summary?.length === 200,
+  });
   const cover = renderImage
     ? renderImage(recipe.coverImageUrl)
     : h(RecipeImage, { url: recipe.coverImageUrl });
@@ -74,12 +77,7 @@ export function RecipePostContent({
           null,
           postHref ? h(Link, { href: postHref }, recipe.title) : recipe.title,
         ),
-        (() => {
-          const { intro } = splitAttribution(
-            recipe.summary || recipe.description || '',
-          );
-          return intro && h('p', null, intro);
-        })(),
+        intro && h('p', null, intro),
         h(
           'div',
           { className: 'recipe-meta' },
