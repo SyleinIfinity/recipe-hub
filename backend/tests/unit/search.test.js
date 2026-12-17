@@ -36,10 +36,10 @@ it.each([
   { category: a + '\n' },
   { q: ' ' },
   { q: '.*' },
-  { q: 'x'.repeat(121) },
+  { q: 'x'.repeat(161) },
   { q: Array(2).fill('x') },
   { q: { $ne: '' } },
-  { q: 'one two three four five six seven eight nine ten eleven' },
+  { q: 'a '.repeat(80) + 'b' },
   { q: 'a\u0000b' },
   { q: '<script>' },
   { category: 'bad' },
@@ -111,4 +111,12 @@ it('FAV-19 rejects user override/filter/body injection; empty body tolerated', (
   expect(emptyFavoriteBody.safeParse({ userId: a }).success).toBe(false);
   expect(emptyFavoriteBody.safeParse(undefined).success).toBe(true);
   expect(emptyFavoriteBody.safeParse({}).success).toBe(true);
+});
+
+it.each([
+  'one two three four five six seven eight nine ten eleven',
+  'x'.repeat(121),
+  'x'.repeat(160),
+])('accepts complete search %s without truncation', (q) => {
+  expect(searchQuery.parse({ q }).q).toBe(q);
 });

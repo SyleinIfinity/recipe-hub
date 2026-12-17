@@ -155,6 +155,16 @@ it('keeps Render health probes separate from the Vercel origin boundary', async 
     .set({ ...forwarded, 'x-recipe-client-ip': '192.0.2.3' })
     .expect(200);
 });
+it('allows automatic Vercel Git deployments only from main, including a default block for nested branches', () => {
+  const config = JSON.parse(
+    readFileSync(new URL('../../../vercel.json', import.meta.url), 'utf8'),
+  );
+  // Vercel enables unmatched branches and lets any matching true rule win.
+  expect(config.git.deploymentEnabled).toStrictEqual({
+    '**': false,
+    main: true,
+  });
+});
 it('routes deep links to the SPA and preserves API bodies, errors and static paths', () => {
   const routing = JSON.parse(
     readFileSync(new URL('../../../vercel.json', import.meta.url), 'utf8'),

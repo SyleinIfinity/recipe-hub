@@ -149,7 +149,7 @@ export function Explore({ search, session }) {
   function apply(q = draft.q) {
     update({
       ...draft,
-      q: q.trim(),
+      q: q.normalize('NFC').trim(),
       tag: draft.tag.trim(),
       ingredientMatch: draft.ingredientIds
         ? draft.ingredientMatch || 'all'

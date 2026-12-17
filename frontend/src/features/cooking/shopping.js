@@ -1,4 +1,11 @@
-import { createElement as h, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import {
+  createElement as h,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Link } from '../../app/router.js';
 import { useLeaveWarning } from '../../app/leave-warning.js';
 import { useRead } from '../../services/api.js';
@@ -10,6 +17,8 @@ import { Button, Icon } from '../../components/ui/primitives.js';
 import { RecipePagination } from '../../components/ui/RecipePagination.js';
 import { shiftDate } from '../../../../shared/calendar-week.js';
 import { readState, useRefresh, useOperation } from './controls.js';
+import { shoppingGroup } from '../../../../shared/shopping-group.js';
+import { amount, quantityInputValue } from './quantity.js';
 import './shopping.css';
 
 const path = '/me/shopping-lists';
@@ -30,7 +39,6 @@ const labels = {
   removed: 'Bỏ khỏi nguồn',
   unchanged: 'Không thay đổi',
 };
-const number = new Intl.NumberFormat('vi-VN', { maximumSignificantDigits: 15 });
 const weekDates = new Intl.DateTimeFormat('vi-VN', {
   day: 'numeric',
   month: 'numeric',
@@ -42,16 +50,6 @@ function weekLabel(week) {
     new Date(week + 'T00:00Z'),
     new Date(shiftDate(week, 6) + 'T00:00Z'),
   );
-}
-function amount(item) {
-  return [
-    item.quantity == null ? '' : number.format(item.quantity),
-    item.unit,
-    item.quantityText,
-    item.note,
-  ]
-    .filter(Boolean)
-    .join(' ');
 }
 function listLink(status, page = 1) {
   const query = new URLSearchParams();
@@ -232,14 +230,19 @@ function ManualEditor({
           { key },
           label,
           h('input', {
-            value: editor.draft[key] ?? '',
             required: key === 'name',
             ref: key === 'name' ? nameRef : undefined,
             disabled,
             type: key === 'quantity' ? 'number' : 'text',
             ...(key === 'quantity'
-              ? { min: 0, max: 1e12, step: 'any' }
-              : { maxLength: max }),
+              ? {
+                  min: 0,
+                  max: 1e12,
+                  step: 'any',
+                  lang: 'vi',
+                  defaultValue: quantityInputValue(editor.draft.quantity),
+                }
+              : { maxLength: max, value: editor.draft[key] ?? '' }),
             onChange: (e) =>
               setEditor({
                 ...editor,
@@ -438,7 +441,9 @@ function ShoppingDetail({ id, session }) {
   const opener = useRef(null);
   const addButton = useRef(null);
   const dirtyRef = useRef(false);
+  const [recovering, setRecovering] = useState(false);
   const job = useOperation(() => {
+    setRecovering(job.unconfirmed);
     setConfirmed(null);
     setPreview(null);
     refresh();
@@ -449,7 +454,13 @@ function ShoppingDetail({ id, session }) {
       (key) => editor.draft[key] !== editor.original[key],
     ),
   );
-  dirtyRef.current = dirty || job.busy;
+  useLayoutEffect(() => {
+    dirtyRef.current =
+      dirty ||
+      job.busy ||
+      job.unconfirmed ||
+      (recovering && read.status !== 'ready');
+  }, [dirty, job.busy, job.unconfirmed, recovering, read.status]);
   useLeaveWarning(dirtyRef);
   const list = confirmed || read.body?.data;
   if (!list)
@@ -464,7 +475,11 @@ function ShoppingDetail({ id, session }) {
   const shown = list.items.filter(
     (item) => filter === 'all' || item.purchased === (filter === 'bought'),
   );
-  const groups = Map.groupBy(shown, (item) => item.group || 'Khác');
+  const groups = Map.groupBy(shown, (item) =>
+    item.sourceType === 'generated'
+      ? shoppingGroup(item.name, item.group)
+      : item.group || 'Khác',
+  );
   function openEditor(item, trigger) {
     opener.current = trigger;
     const original = item
@@ -490,9 +505,16 @@ function ShoppingDetail({ id, session }) {
     );
   }
   function send(suffix, method, body, success = setConfirmed, status = 200) {
-    job.run(url + suffix, method, { version: list.version, ...body }, success, {
-      status,
-    });
+    job.run(
+      url + suffix,
+      method,
+      { version: list.version, ...body },
+      (result) => {
+        // Commit the receipt and close any saved form before the next leave check.
+        flushSync(() => success(result));
+      },
+      { status },
+    );
   }
   const locked = job.locked || Boolean(editor) || Boolean(preview);
   return h(

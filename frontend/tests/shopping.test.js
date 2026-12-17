@@ -1,8 +1,17 @@
-import { createElement as h } from 'react';
+import { amount } from '../src/features/cooking/quantity.js';
+import { act, createElement as h } from 'react';
 import { afterEach, it, expect, vi } from 'vitest';
-import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import {
+  waitFor,
+  render,
+  screen,
+  cleanup,
+  fireEvent,
+} from '@testing-library/react';
 import { Shopping } from '../src/features/cooking/shopping.js';
 import { invalidateSecurity } from '../src/services/api.js';
+import * as api from '../src/services/api.js';
+import { confirmNavigation } from '../src/app/router.js';
 
 const session = { revision: 1, body: { data: { id: 'buyer' } } };
 const list = {
@@ -51,11 +60,15 @@ it('preserves a manual item draft when a version conflict requires reading the l
   fireEvent.change(screen.getByLabelText('Tên mặt hàng'), {
     target: { value: 'Hạt điều' },
   });
+  fireEvent.change(screen.getByLabelText('Số lượng'), {
+    target: { value: '2.75' },
+  });
   fireEvent.click(screen.getByRole('button', { name: 'Lưu mặt hàng' }));
   fireEvent.click(
     await screen.findByRole('button', { name: 'Tải lại bản trên máy chủ' }),
   );
   expect((await screen.findByLabelText('Tên mặt hàng')).value).toBe('Hạt điều');
+  expect(screen.getByLabelText('Số lượng').valueAsNumber).toBe(2.75);
   expect(screen.getByRole('button', { name: 'Lưu mặt hàng' }).disabled).toBe(
     true,
   );
@@ -205,6 +218,7 @@ it('lets the owner correct a failed manual item and reflects purchased and retai
   fireEvent.click(screen.getByRole('button', { name: 'Lưu mặt hàng' }));
   await screen.findByText('Kiểm tra lại các trường và giới hạn đã nhập.');
   expect(screen.getByLabelText('Tên mặt hàng').value).toBe('<Trà>');
+  expect(warnsOnReload()).toBe(true);
   fireEvent.change(screen.getByLabelText('Tên mặt hàng'), {
     target: { value: 'Trà xanh' },
   });
@@ -221,4 +235,228 @@ it('lets the owner correct a failed manual item and reflects purchased and retai
   expect(screen.queryByRole('checkbox', { name: 'Trà xanh' })).toBeNull();
   expect(screen.getByRole('checkbox', { name: 'Đậu xanh' }).checked).toBe(true);
   expect(screen.getByText('Đã mua 1/3 mục')).toBeTruthy();
+});
+
+function warnsOnReload() {
+  const event = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+const milk = {
+  itemId: 'milk',
+  name: 'Sữa tươi',
+  quantity: 1,
+  unit: 'lít',
+  sourceType: 'manual',
+  purchased: false,
+};
+it('QA-008 protects an outstanding write, serializes rapid checks and clears warnings after confirmation', async () => {
+  const pending = [];
+  const writes = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url, opts) => {
+      if (url.endsWith('/csrf')) return response({ csrfToken: 'token' });
+      if (opts.method === 'PATCH') {
+        writes.push(JSON.parse(opts.body));
+        return new Promise((resolve) => pending.push(resolve));
+      }
+      return response({ ...list, items: [milk] });
+    }),
+  );
+  render(h(Shopping, { session, id: list.listId }));
+  const checkbox = await screen.findByRole('checkbox');
+  expect(warnsOnReload()).toBe(false);
+  for (const [index, purchased] of [true, false].entries()) {
+    fireEvent.click(checkbox);
+    fireEvent.click(checkbox);
+    await waitFor(() => expect(pending).toHaveLength(1));
+    expect(checkbox.disabled).toBe(true);
+    expect(warnsOnReload()).toBe(true);
+    pending.shift()(
+      response({
+        ...list,
+        version: index + 2,
+        items: [{ ...milk, purchased }],
+      }),
+    );
+    await waitFor(() => expect(checkbox.checked).toBe(purchased));
+    expect(warnsOnReload()).toBe(false);
+    expect(confirmNavigation()).toBe(true);
+  }
+  expect(writes).toEqual([
+    { version: 1, purchased: true },
+    { version: 2, purchased: false },
+  ]);
+});
+it('QA-008 keeps the leave guard after response loss until the server list is read again', async () => {
+  let lost = false;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url, opts) => {
+      if (url.endsWith('/csrf')) return response({ csrfToken: 'token' });
+      if (opts.method === 'PATCH') {
+        lost = true;
+        throw new TypeError('response lost');
+      }
+      return response({
+        ...list,
+        version: lost ? 2 : 1,
+        items: [{ ...milk, purchased: lost }],
+      });
+    }),
+  );
+  render(h(Shopping, { session, id: list.listId }));
+  fireEvent.click(await screen.findByRole('checkbox'));
+  const reload = await screen.findByRole('button', {
+    name: 'Tải lại bản trên máy chủ',
+  });
+  expect(warnsOnReload()).toBe(true);
+  fireEvent.click(reload);
+  expect(warnsOnReload()).toBe(true);
+  expect((await screen.findByRole('checkbox')).checked).toBe(true);
+  expect(warnsOnReload()).toBe(false);
+});
+it('QA-008 clears the leave guard in the acknowledgement turn before another render', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => response(list)),
+  );
+  render(h(Shopping, { session, id: list.listId }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Thêm mặt hàng' }));
+  fireEvent.change(screen.getByLabelText('Tên mặt hàng'), {
+    target: { value: milk.name },
+  });
+  const receipt = Promise.withResolvers();
+  const post = vi.spyOn(api, 'requestApi').mockReturnValueOnce(receipt.promise);
+  try {
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu mặt hàng' }));
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(warnsOnReload()).toBe(true);
+    let warned;
+    await act(async () => {
+      receipt.resolve({
+        http: { status: 201 },
+        data: { ...list, version: 2, items: [milk] },
+      });
+      await receipt.promise;
+      warned = warnsOnReload();
+    });
+    expect(warned).toBe(false);
+    await screen.findByRole('checkbox');
+    expect(warnsOnReload()).toBe(false);
+  } finally {
+    post.mockRestore();
+  }
+});
+
+it.each([
+  [266.666666666667, 'g', '266,67 g'],
+  [1.33333333333333, 'quả', '1,33 quả'],
+  [0.666666666666667, 'củ', '0,67 củ'],
+  [2, 'kg', '2 kg'],
+  [0.00000001, 'g', '< 0,01 g'],
+  [0, 'ml', '0 ml'],
+  [1500, 'g', '1,5 kg'],
+  [1250, 'ml', '1,25 lít'],
+])(
+  'QA-006 presents %s %s without mutating the snapshot',
+  (quantity, unit, expected) => {
+    const row = Object.freeze({ quantity, unit, sourceType: 'generated' });
+    expect(amount(row)).toBe(expected);
+  },
+);
+
+it('QA-006 keeps source precision when editing only the name, including after reload', async () => {
+  const quantity = 2 / 3;
+  let current = {
+    ...list,
+    items: [
+      { ...milk, quantity },
+      {
+        ...milk,
+        sourceType: 'generated',
+        itemId: 'other',
+        name: 'Cà chua',
+        quantity: 1500,
+        unit: 'g',
+        group: '',
+      },
+    ],
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url, opts) => {
+      if (url.endsWith('/csrf')) return response({ csrfToken: 'token' });
+      if (opts.method === 'PATCH') {
+        const { manual } = JSON.parse(opts.body);
+        current = {
+          ...current,
+          version: 2,
+          items: [{ ...current.items[0], ...manual }, current.items[1]],
+        };
+      }
+      return response(current);
+    }),
+  );
+  const show = () => render(h(Shopping, { session, id: list.listId }));
+  const view = show();
+  await screen.findByText('0,67 lít');
+  expect(
+    screen.getByRole('heading', { name: 'Rau củ & trái cây' }),
+  ).toBeTruthy();
+  expect(screen.getByText('1,5 kg')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Sửa Sữa tươi' }));
+  expect(screen.getByLabelText('Số lượng').valueAsNumber).toBe(0.67);
+  fireEvent.change(screen.getByLabelText('Tên mặt hàng'), {
+    target: { value: 'Sữa bò' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu mặt hàng' }));
+  await screen.findByRole('checkbox', { name: 'Sữa bò' });
+  expect(current.items[0].quantity).toBe(quantity);
+  view.unmount();
+  show();
+  await screen.findByText('0,67 lít');
+  expect(screen.getByRole('checkbox', { name: 'Sữa bò' })).toBeTruthy();
+});
+
+it('QA-008 ignores a delayed response from the previous shopping detail', async () => {
+  const first = Promise.withResolvers();
+  const other = {
+    ...list,
+    listId: 'bb11bb11bb11bb11bb11bb11',
+    name: 'Tuần sau',
+    items: [milk],
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url, opts) => {
+      if (url.endsWith('/csrf')) return response({ csrfToken: 'token' });
+      if (opts.method === 'PATCH') return first.promise;
+      return response(
+        url.endsWith(other.listId) ? other : { ...list, items: [milk] },
+      );
+    }),
+  );
+  const view = render(h(Shopping, { session, id: list.listId }));
+  fireEvent.click(await screen.findByRole('checkbox'));
+  await waitFor(() =>
+    expect(fetch.mock.calls.some(([, opts]) => opts.method === 'PATCH')).toBe(
+      true,
+    ),
+  );
+  view.rerender(h(Shopping, { session, id: other.listId }));
+  await screen.findByText(other.name);
+  fireEvent.click(screen.getByRole('button', { name: 'Thêm mặt hàng' }));
+  fireEvent.change(screen.getByLabelText('Tên mặt hàng'), {
+    target: { value: 'Cà rốt' },
+  });
+  await act(async () =>
+    first.resolve(
+      response({ ...list, version: 2, items: [{ ...milk, purchased: true }] }),
+    ),
+  );
+  expect(warnsOnReload()).toBe(true);
+  expect(screen.getByLabelText('Tên mặt hàng').value).toBe('Cà rốt');
+  expect(screen.getByRole('checkbox').checked).toBe(false);
 });

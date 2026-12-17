@@ -990,6 +990,13 @@ test('Cooking workspace saves meals, copies a week and resyncs a shopping snapsh
   await btn(page, 'Lưu mặt hàng').click();
   await page.getByRole('checkbox', { name: 'Trà xanh' }).click();
   await expect(page.getByText(/Đã mua 1\/2 mục/)).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event('beforeunload', { cancelable: true })),
+    ),
+  ).toBe(true);
+  await page.reload();
+  await expect(page.getByRole('checkbox', { name: 'Trà xanh' })).toBeChecked();
   await page.goto(week);
   await adjust(page, 6);
   await btn(page, 'Lưu thực đơn').click();
@@ -1101,4 +1108,47 @@ test('Recommendation discovery filters real ingredients and time, switches conse
   await page.goto('/recommendations');
   await filter(20);
   await expect(page.getByText('Cần thêm: Đậu phụ')).toBeVisible();
+});
+
+test('QA-005 selects a public recipe by its complete Vietnamese title', async ({
+  page,
+}) => {
+  const { email } = await account(page, 'Bếp cá');
+  const user = await kitchen.identity.models.User.findOne({ email });
+  const title = 'Cá chẽm nướng gói giấy với chanh và dầu ô liu';
+  const draft = await kitchen.recipes.service.create(
+    { user },
+    {
+      title,
+      description: intro,
+      categoryId: category.id,
+      difficulty: 'easy',
+      servings: 2,
+      prepMinutes: 10,
+      cookMinutes: 20,
+      ingredients: [{ name: 'Cá chẽm', quantity: 500, unit: 'g', order: 1 }],
+      steps: [{ order: 1, instruction: 'Bọc cá và nướng trong lò.' }],
+    },
+    randomUUID(),
+  );
+  await kitchen.recipes.publication.publish({ user }, draft._id, {
+    version: draft.version,
+  });
+  await page.goto('/my/meal-plans?week=2026-12-28');
+  await btn(page, 'Thêm món · Thứ Hai · Bữa tối').click();
+  const dialog = page.getByRole('dialog');
+  await label(dialog, 'Tên món').fill('x'.repeat(161));
+  await btn(dialog, 'Tìm món').click();
+  await expect(dialog.getByRole('alert')).toContainText('160');
+  await label(dialog, 'Tên món').fill(title);
+  const response = page.waitForResponse(
+    (r) => new URL(r.url()).searchParams.get('q') === title,
+  );
+  await btn(dialog, 'Tìm món').click();
+  expect((await response).status()).toBe(200);
+  await dialog.getByRole('button', { name: new RegExp(title) }).click();
+  await btn(dialog, 'Thêm vào thực đơn').click();
+  await expect(
+    btn(page, 'Sửa ' + title + ' · Thứ Hai · Bữa tối'),
+  ).toBeVisible();
 });

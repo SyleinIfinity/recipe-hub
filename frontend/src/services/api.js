@@ -1,3 +1,7 @@
+import {
+  validRecipeQuery,
+  recipeQueryLimit,
+} from '../../../shared/recipe-search.js';
 import { useEffect, useState } from 'react';
 
 export class ApiError extends Error {
@@ -303,28 +307,20 @@ export function searchQuery(search) {
   });
   for (const [key] of params)
     if (!fields.has(key) || params.getAll(key).length !== 1) return invalid();
-  for (const [key, max] of [
-    ['q', 120],
-    ['tag', 40],
-  ]) {
-    if (!params.has(key)) continue;
-    const raw = params.get(key);
-    if (raw.length > max || /[<>\p{Cc}\p{Cf}]/u.test(raw)) return invalid();
-    const value = raw.normalize('NFC').trim();
-    if (!value || value.length > max) return invalid();
-    if (key === 'q') {
-      const words = new Set(
-        value
-          .normalize('NFKD')
-          .replace(/\p{M}/gu, '')
-          .replace(/[đĐ]/g, 'd')
-          .toLowerCase()
-          .match(/[\p{L}\p{N}]+/gu) || [],
+  if (params.has('q')) {
+    const raw = params.get('q');
+    if (!validRecipeQuery(raw))
+      return invalid(
+        `Hãy nhập từ khóa hợp lệ, tối đa ${recipeQueryLimit} ký tự.`,
       );
-      if (!words.size || words.size > 10)
-        return invalid('Tìm kiếm cần từ 1 đến 10 từ, tối đa 120 ký tự.');
-    }
-    params.set(key, key === 'tag' ? value.toLowerCase() : value);
+    params.set('q', raw.normalize('NFC').trim());
+  }
+  if (params.has('tag')) {
+    const raw = params.get('tag');
+    if (raw.length > 40 || /[<>\p{Cc}\p{Cf}]/u.test(raw)) return invalid();
+    const value = raw.normalize('NFC').trim();
+    if (!value || value.length > 40) return invalid();
+    params.set('tag', value.toLowerCase());
   }
   for (const [key, min, max] of [
     ['page', 1, 1000],
