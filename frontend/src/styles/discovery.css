@@ -478,8 +478,10 @@
   object-fit: cover;
 }
 .recipe-description {
+  font-family: var(--rh-font-body);
+  font-style: italic;
   line-height: 1.75;
-  margin: 14px 0 0;
+  margin: var(--rh-spacing-4) 0;
   overflow-wrap: anywhere;
 }
 .detail-cover {
@@ -1037,27 +1039,6 @@
     gap: var(--rh-spacing-4);
   }
 }
-.recipe-attribution {
-  margin: var(--rh-spacing-2) 0 0;
-  padding: 12px 0 0;
-  border-top: 1px solid var(--rh-color-border-subtle);
-  color: var(--rh-color-text-secondary);
-  font-size: 0.78rem;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-.recipe-attribution-label {
-  font-weight: 600;
-  color: var(--rh-color-text-secondary);
-}
-.recipe-attribution a {
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.recipe-attribution a:hover {
-  color: var(--rh-color-action-primary);
-}
 .recipe-discussion,
 .recipe-reviews {
   margin-top: var(--rh-spacing-8);
@@ -1253,6 +1234,41 @@
   margin-top: 0;
   padding-top: 0;
   border-top: 0;
+}
+.collection-picker-trigger {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--rh-spacing-2);
+  width: 100%;
+  min-height: var(--rh-size-target);
+  margin-top: var(--rh-spacing-3);
+  padding: var(--rh-spacing-2) var(--rh-spacing-3);
+  border: 1px solid var(--rh-color-border-subtle);
+  border-radius: var(--rh-radius-control);
+  background: var(--rh-color-background);
+  color: var(--rh-color-action-primary);
+  font: 600 0.91rem/1.4 var(--rh-font-body);
+}
+.collection-picker-trigger:hover,
+.collection-picker-trigger:focus-visible {
+  border-color: currentColor;
+  background: var(--rh-color-surface-secondary);
+  color: var(--rh-color-action-hover);
+}
+.collection-picker-trigger:active,
+.collection-picker-trigger[aria-expanded='true'] {
+  background: var(--rh-color-action-pressed);
+  color: var(--rh-color-text-on-dark);
+}
+@media (forced-colors: active) {
+  .collection-picker-trigger {
+    border-color: ButtonText;
+  }
+  .collection-picker-trigger:focus-visible {
+    outline-color: Highlight;
+  }
 }
 .recipe-social-aside .recipe-reviews,
 .recipe-social-aside .recipe-discussion {

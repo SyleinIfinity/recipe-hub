@@ -9,6 +9,7 @@ import {
 } from '@testing-library/react';
 import { Reviews } from '../src/features/community/reviews.js';
 import { RecipePost } from '../src/features/community/post.js';
+import { CollectionPicker } from '../src/features/collections.js';
 import {
   InteractionScope,
   InteractionSession,
@@ -118,6 +119,86 @@ const account = (id, revision = 1) => ({
   revision,
   body: { data: { id } },
 });
+it.each([
+  'Ảnh minh họa: TheMealDB, https://example.com/recipe',
+  'Ảnh bìa và ảnh minh họa các bước nấu được tạo bằng AI.',
+  'Ảnh minh họa các bước nấu được tạo bằng AI.',
+])('removes a truncated community credit starting with %s', (credit) => {
+  const intro = 'Món canh thanh mát. '.repeat(9).trim();
+  const summary = (intro + ' ' + credit).slice(0, 200);
+  const { container } = render(
+    h(RecipePost, { recipe: { ...recipe, summary } }),
+  );
+  expect(container.querySelector('.post-copy p').textContent).toBe(intro);
+});
+
+it('offers a dedicated icon button for the collection dialog', () => {
+  render(h(CollectionPicker, { recipe, session: account('reader') }));
+  const trigger = screen.getByRole('button', { name: 'Thêm vào bộ sưu tập' });
+  expect(trigger.classList.contains('collection-picker-trigger')).toBe(true);
+  expect(trigger.classList.contains('text-link')).toBe(false);
+  expect(trigger.querySelector('svg[aria-hidden="true"] path')).toBeTruthy();
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+});
+
+it.each([
+  ['favorited', 'Thích', 'Đã thích', 'Kiểm tra lượt thích…', 'Đang cập nhật…'],
+  ['saved', 'Lưu', 'Đã lưu', 'Kiểm tra đã lưu…', 'Đang lưu…'],
+])(
+  'keeps the %s label and sizer in place during reads and writes',
+  async (kind, inactive, active, checking, pending) => {
+    const member = {
+      recipeId: recipe.recipeId,
+      saved: false,
+      favorited: false,
+    };
+    let finish;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url, init) => {
+        if (url.endsWith('/csrf')) return reply({ csrfToken: 'test' });
+        if (url.endsWith('/recipes/' + recipe.slug)) return reply(recipe);
+        if (init.method === 'PUT') {
+          await new Promise((resolve) => {
+            finish = resolve;
+          });
+          member[kind] = true;
+          return reply(member);
+        }
+        return reply([member]);
+      }),
+    );
+    render(post(account('reader')));
+    const button = screen.getByRole('button', { name: checking, busy: true });
+    const label = button.querySelector(
+      '.action-label > span:not([aria-hidden])',
+    );
+    const sizer = button.querySelector('.action-label > [aria-hidden="true"]');
+    expect(sizer.textContent).toBe(active);
+    expect(label.textContent).toBe(inactive);
+    expect(
+      await screen.findByRole('button', { name: inactive, pressed: false }),
+    ).toBe(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(finish).toBeTypeOf('function'));
+    expect(screen.getByRole('button', { name: pending, busy: true })).toBe(
+      button,
+    );
+    expect(button.disabled).toBe(true);
+    expect(label.textContent).toBe(inactive);
+    finish();
+    expect(
+      await screen.findByRole('button', {
+        name: active,
+        pressed: true,
+        busy: false,
+      }),
+    ).toBe(button);
+    expect(label.textContent).toBe(active);
+    expect(button.contains(sizer)).toBe(true);
+  },
+);
+
 it('discards old membership when a second account opens the same post', async () => {
   const id = recipe.recipeId;
   let release;
