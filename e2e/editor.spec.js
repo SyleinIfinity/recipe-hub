@@ -618,3 +618,64 @@ test('ED-E09 uncertain save reconciles without auto replay; rate-limit and422 fe
     'Giữ khi chờ',
   );
 });
+
+test('QA-004 sticky editor actions stay below the header on desktop and mobile', async ({
+  page,
+}) => {
+  await user(page);
+  await create(page);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page
+      .getByLabel('Mô tả', { exact: true })
+      .fill('Bản nháp thử ' + width);
+    const section = width === 1440 ? 'Nguyên liệu' : 'Cách làm';
+    await page
+      .getByRole('navigation', { name: 'Các phần công thức' })
+      .getByText(section)
+      .click();
+    const saveButton = page.getByRole('button', {
+      name: 'Lưu bản nháp',
+      exact: true,
+    });
+    await expect
+      .poll(() =>
+        saveButton.evaluate((button) => {
+          const rect = button.getBoundingClientRect();
+          const header = document
+            .querySelector('.site-header')
+            .getBoundingClientRect();
+          const hit = document.elementFromPoint(
+            rect.x + rect.width / 2,
+            rect.y + rect.height / 2,
+          );
+          return {
+            scrolled: scrollY > 0,
+            unobstructed: rect.top >= header.bottom,
+            hit: button.contains(hit) ? 'save' : hit?.className,
+            overflow: document.documentElement.scrollWidth > innerWidth,
+          };
+        }),
+      )
+      .toEqual({
+        scrolled: true,
+        unobstructed: true,
+        hit: 'save',
+        overflow: false,
+      });
+    const preview = page.getByRole('button', {
+      name: 'Xem trước toàn màn hình',
+    });
+    await preview.click();
+    await page.keyboard.press('Escape');
+    await expect(preview).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(saveButton).toBeFocused();
+    await save(page);
+    await page.getByRole('button', { name: 'Xuất bản', exact: true }).click();
+    await expect(
+      page.getByRole('button', { name: 'Xác nhận', exact: true }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Hủy', exact: true }).click();
+  }
+});

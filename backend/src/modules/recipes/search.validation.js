@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { objectId } from '../auth/auth.validation.js';
-import { searchTokens } from './search.normalization.js';
+import { validRecipeQuery } from '../../../../shared/recipe-search.js';
 const searchId = objectId.pipe(z.string().length(24));
 const integer = (min, max) =>
   z
@@ -29,11 +29,10 @@ export const searchQuery = z
   .strictObject({
     ...paginationFields,
     sort: z.enum(['publishedAt', '-publishedAt']).default('-publishedAt'),
-    q: plain(120)
-      .refine((v) => {
-        const tokens = searchTokens(v);
-        return tokens.length > 0 && tokens.length <= 10;
-      }, 'Use 1 to 10 words')
+    q: z
+      .string()
+      .refine(validRecipeQuery, 'Invalid recipe search')
+      .transform((value) => value.normalize('NFC').trim())
       .optional(),
     category: searchId.optional(),
     tag: plain(40)

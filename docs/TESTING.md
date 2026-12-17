@@ -132,3 +132,10 @@ Trên working tree sau `e7e392f`, Firefox 159.0 chạy cùng Express và MongoDB
 Chạy `npm run test:integration -- backend/tests/integration/recipe.test.js backend/tests/integration/publication.test.js backend/tests/integration/media.test.js backend/tests/integration/media-lifecycle.test.js` với MongoDB test và fake storage. Các ca kiểm tra hai món 30 bước có tổng 40 ảnh cùng một avatar, thay và gỡ ảnh, tranh chấp vị trí cuối, lỗi 422 trước khi ghi, giữ slot khi chưa rõ kết quả rồi trả slot sau recovery. Fixture cũ kiểm tra đối soát slot khi upload và quyền đọc món vượt mức trước khi tác giả sửa. Suite media kiểm tra 24 yêu cầu đồng thời với 20 suất.
 
 Chạy `npm run test:unit -- frontend/tests/editor.test.js frontend/tests/media.test.js` để kiểm tra bộ đếm khi chọn, thay, gỡ hoặc hủy ảnh, khóa vị trí trống và retry cùng khóa upload. Chạy toàn bộ Firefox bằng `npm run test:e2e` sau integration.
+
+## Hồi quy sau đợt QA của AGY
+
+- **QA-004** — Hai thanh sticky cùng bám mép trên khiến tên tài khoản chặn nút lưu. `e2e/editor.spec.js` kiểm tra phần tử thực tại tâm nút sau khi cuộn, focus bàn phím, lưu, xem trước và xác nhận xuất bản ở 1440 và 390 px.
+- **QA-005** — Tên mẫu có 11 từ phân biệt, vượt giới hạn 10 từ cũ. `e2e/community.spec.js` chọn món bằng nguyên tên trong thực đơn. Unit, Supertest và test URL kiểm tra giới hạn mới, dấu tiếng Việt, ký tự cấm và phân trang.
+- **QA-006 và QA-007** — Định dạng cũ giữ 15 chữ số có nghĩa. Bộ quy đổi thiếu cách viết “lít” và nhiều bản ghi catalog chưa có nhóm. `cooking.test.js`, `social.test.js` và `shopping.test.js` kiểm tổng sau chia khẩu phần, đơn vị, nhóm, định danh, lượng rất nhỏ, sửa tên giữ độ chính xác, danh sách cũ và đồng bộ mục đã mua.
+- **QA-008** — Cảnh báo từng phụ thuộc lần render kế tiếp và bỏ qua kết quả chưa rõ. `shopping.test.js` kiểm thời điểm nhận xác nhận, yêu cầu chồng nhau, phản hồi đến trễ, lỗi nhập liệu và mất phản hồi. Firefox kiểm tra tải lại sau khi đánh dấu mua. Toàn bộ dùng fixture riêng.

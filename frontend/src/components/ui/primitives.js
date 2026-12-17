@@ -1,3 +1,7 @@
+import {
+  validRecipeQuery,
+  recipeQueryLimit,
+} from '../../../../shared/recipe-search.js';
 import { createElement as h, useEffect, useState } from 'react';
 import { Link } from '../../app/router.js';
 
@@ -100,12 +104,15 @@ export function SearchForm({
       'aria-label': 'Tìm công thức',
       onSubmit(event) {
         event.preventDefault();
-        if (query.trim().length > 120) {
-          setError('Từ khóa tối đa 120 ký tự.');
+        const term = query.normalize('NFC').trim();
+        if (term && !validRecipeQuery(term)) {
+          setError(
+            `Hãy nhập từ khóa hợp lệ, tối đa ${recipeQueryLimit} ký tự.`,
+          );
           return;
         }
         setError('');
-        onSearch(query.trim());
+        onSearch(term);
       },
     },
     h(
@@ -119,7 +126,6 @@ export function SearchForm({
         type: 'search',
         value: query,
         placeholder: 'Tìm công thức',
-        maxLength: 121,
         onChange: (e) => setQuery(e.target.value),
         'aria-invalid': !!error,
         'aria-describedby': error ? id + '-error' : undefined,

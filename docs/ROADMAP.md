@@ -110,3 +110,7 @@ Release gate còn mở. Preflight chỉ đọc ngày 03/12/2026 đã xác nhận
 | A09 và điều hướng hai chiều                      | Cổng riêng, danh tính chung. Chỉ admin được thấy lối quay lại. Đích trong từng tab được kiểm bằng router và gắn với ID của phiên đã xác thực | [Hành trình quản trị](../e2e/admin-workspace.spec.js)                                           |
 
 Revision tham chiếu `e7e392f` trên `khanh`. Bằng chứng Firefox local cho cả chín màn hình gồm truy cập trực tiếp, tải lại, bố cục ở năm viewport và zoom 200%. [Ảnh trước và sau](screenshots/README.md#không-gian-quản-trị-wo12) · [Phạm vi nghiệm thu](TESTING.md#wo12--không-gian-quản-trị)
+
+## Ổn định sau QA của AGY
+
+QA-004–008 đã triển khai trong phạm vi trình soạn thảo, tìm món và danh sách đi chợ. Thanh thao tác đo chiều cao header và vùng cuộn. Bộ chọn món dùng cùng quy tắc với tìm kiếm công khai. Danh sách tách định dạng hiển thị khỏi lượng gốc, giữ cảnh báo khi chờ xác nhận hoặc cần đọc lại sau mất phản hồi. Xem [hành vi API](API.md) và [ca hồi quy](TESTING.md#hồi-quy-sau-đợt-qa-của-agy). Không tự thay đổi danh sách đã tạo.

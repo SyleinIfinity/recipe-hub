@@ -62,6 +62,25 @@ export function EditorScreen({ recipeId, session }) {
   }
   return h(RecipeEditor, { key: recipeId, initial: recipe, session });
 }
+// The account header and the editor toolbar can both wrap as the viewport changes.
+function observeEditorBar(bar) {
+  if (!bar || typeof ResizeObserver === 'undefined') return;
+  const header = bar.closest('.kitchen-shell')?.querySelector('.site-header');
+  const page = bar.parentElement;
+  const measure = () => {
+    page.style.setProperty(
+      '--editor-header-height',
+      (header?.offsetHeight ?? 0) + 'px',
+    );
+    page.style.setProperty('--editor-bar-height', bar.offsetHeight + 'px');
+  };
+  const observer = new ResizeObserver(measure);
+  if (header) observer.observe(header);
+  observer.observe(bar);
+  measure();
+  return () => observer.disconnect();
+}
+
 function RecipeEditor({ initial, session }) {
   const [server, setServer] = useState(initial || null),
     [values, setValues] = useState(() =>
@@ -642,7 +661,7 @@ function RecipeEditor({ initial, session }) {
     ),
     h(
       'div',
-      { className: 'editor-bar' },
+      { className: 'editor-bar', ref: observeEditorBar },
       h(
         'nav',
         { 'aria-label': 'Các phần công thức' },

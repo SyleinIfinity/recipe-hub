@@ -1966,9 +1966,9 @@ paths:
           schema:
             type: string
             minLength: 1
-            maxLength: 120
+            maxLength: 160
           description:
-            1..10 normalized words; no markup/control characters. AND exact words, accents/case
+            1..80 distinct normalized words; no markup/control characters. AND exact words, accents/case
             folded.
           example: thit kho trung
         - name: category
@@ -2085,7 +2085,7 @@ paths:
                 $ref: '#/components/schemas/ErrorEnvelope'
       description:
         'Strict query whitelist. Groups combine with AND. q: exact distinct words across
-        title/description, NFKD, lowercase, remove combining marks, đ→d; 1..10 words, no
+        title/description, NFKD, lowercase, remove combining marks, đ→d; 1..80 distinct words, no
         fuzzy/substring/relevance. Missing q lists public recipes; empty q rejected. Public
         predicate + active-author join before count/pagination. No cache. Sort publishedAt with _id
         same-direction tie-breaker; no cross-request snapshot. Page/limit/maxMinutes accept
@@ -8118,6 +8118,7 @@ components:
               name:
                 type: string
               quantity:
+                description: Numeric amount before display rounding. Generated g/kg and ml/l/lít totals use g and ml. Existing snapshots keep their units.
                 anyOf:
                   - type: number
                   - type: 'null'
@@ -8128,6 +8129,7 @@ components:
               note:
                 type: string
               group:
+                description: Catalog group or exact-name fallback for generated items. May be empty on older snapshots and manual items.
                 type: string
               purchased:
                 type: boolean

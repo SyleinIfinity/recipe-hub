@@ -2982,3 +2982,42 @@ it('RECO-04 diversifies tied candidates by author and category before applying t
     dishes[0],
   ]);
 });
+
+it('QA-007 resolves catalog groups in batch and adds Vietnamese litres to ml in a real list', async () => {
+  const ingredientId = String(ingredients[1]._id);
+  const ingredient = (quantity, unit) => ({
+    ingredientId,
+    quantity,
+    unit,
+    name: 'Sữa tươi',
+    order: 1,
+  });
+  await catalog.models.Ingredient.updateOne(
+    { _id: ingredientId },
+    { group: 'Quầy lạnh' },
+  );
+  try {
+    const small = await published({ ingredients: [ingredient(250, 'ml')] });
+    const large = await published({ ingredients: [ingredient(1, 'lít')] });
+    const entries = [small, large].map((r) => meal(recipeId(r)));
+    await write(b, 'put', plans + '/' + week, { version: null, entries });
+    const result = await write(b, 'post', shopping, {
+      name: 'Sữa',
+      week,
+      planVersion: 0,
+    });
+    expect(result.status).toBe(201);
+    expect(result.body.data.items).toHaveLength(1);
+    expect(result.body.data.items[0]).toMatchObject({
+      ingredientId,
+      quantity: 1250,
+      unit: 'ml',
+      group: 'Quầy lạnh',
+    });
+  } finally {
+    await catalog.models.Ingredient.updateOne(
+      { _id: ingredientId },
+      { group: '' },
+    );
+  }
+});

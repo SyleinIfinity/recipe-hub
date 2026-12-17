@@ -69,10 +69,10 @@ it('search trims once and validates the boundary', () => {
   fireEvent.submit(screen.getByRole('search'));
   expect(submit).toHaveBeenCalledExactlyOnceWith('canh rau');
   fireEvent.change(screen.getByRole('searchbox'), {
-    target: { value: 'x'.repeat(121) },
+    target: { value: 'x'.repeat(161) },
   });
   fireEvent.submit(screen.getByRole('search'));
-  expect(screen.getByRole('alert').textContent).toContain('120');
+  expect(screen.getByRole('alert').textContent).toContain('160');
   expect(submit).toHaveBeenCalledTimes(1);
 });
 it('cards use DTO routes, retain zero minutes and never synthesize rating', () => {
