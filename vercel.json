@@ -2,9 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
-      "fix/media-upload-rate-window": false,
-      "fix/per-recipe-media-quota": false,
-      "dev": false
+      "**": false,
+      "main": true
     }
   },
   "framework": null,

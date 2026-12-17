@@ -66,7 +66,9 @@ Dùng `node backend/scripts/recipe-hub-seed.mjs --status` để đếm tài kho�
 
 ## Triển khai miễn phí lên Render và Vercel
 
-Thực hiện từ Git root. [Render Blueprint](../render.yaml), [Vercel](../vercel.json) và [mẫu biến production](../backend/.env.production.example) phục vụ một API Free ở Singapore, frontend Hobby và Atlas/Cloudinary/Resend có sẵn. Chọn `main` cho production sau khi chấp thuận nội dung trên `khanh`. Không chạy seed khi build, boot hoặc rollback.
+Thực hiện từ Git root. [Render Blueprint](../render.yaml), [Vercel](../vercel.json) và [mẫu biến production](../backend/.env.production.example) phục vụ một API Free ở Singapore, frontend Hobby và Atlas/Cloudinary/Resend có sẵn. Không chạy seed khi build, boot hoặc rollback.
+
+Chỉ `main` được tự động triển khai qua Git trên Vercel. Trong [cấu hình Git](https://vercel.com/docs/project-configuration/git-configuration), `**: false` chặn cả nhánh có dấu `/` và `main: true` là ngoại lệ duy nhất. Foundation CI vẫn chạy khi push và mở PR. Nhánh cũ cần nhận bản `vercel.json` này trước khi push để áp dụng quy tắc. Cấu hình này không giới hạn triển khai thủ công qua CLI.
 
 **1. Kiểm tra trước khi mở public.** Chỉ sử dụng URI TLS/SRV của `recipehub_backend` trong secret settings hoặc file local bên ngoài Git. Trong Atlas → Database Access, giới hạn tài khoản này ở role `readWrite` cho **recipe-hub**. Trong Atlas → Network Access thêm các CIDR của chính dịch vụ tại Render → Connect → Outbound. Thêm IP quản trị tạm thời nếu cần preflight local, sau đó thu hồi. Các dải Singapore được chia sẻ và có thể có nhiều CIDR. [Render outbound IPs](https://render.com/docs/outbound-ip-addresses)
 
