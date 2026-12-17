@@ -10,6 +10,7 @@ import {
   act,
 } from '@testing-library/react';
 import { searchQuery } from '../src/services/api.js';
+import { splitAttribution } from '../src/features/attribution.js';
 import { searchQuery as backendQuery } from '../../backend/src/modules/recipes/search.validation.js';
 import {
   CommunityPostDetail,
@@ -124,6 +125,37 @@ it.each([401, 403, 429, 503])(
       expect(profileAlert.textContent).toContain('không có quyền');
   },
 );
+it.each([
+  'Ảnh bìa: An, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).',
+  'Ảnh bước 12: Bình (CC BY 3.0).',
+  'Ảnh minh họa: TheMealDB, Soup (ID 123) — https://www.themealdb.com/meal/123.',
+  'Ảnh bìa và ảnh minh họa các bước nấu được tạo bằng AI.',
+  'Ảnh minh họa các bước nấu được tạo bằng AI.',
+  'Nguồn ảnh: Wikimedia Commons.',
+])('removes only the image credit %s', (credit) => {
+  const intro = 'Ninh 1.5 giờ. Dùng nóng với rau thơm.';
+  expect(splitAttribution(intro + ' ' + credit)).toEqual({
+    intro,
+    attribution: credit,
+  });
+  expect(
+    splitAttribution('Ninh 1.5 giờ. ' + credit + ' Dùng nóng với rau thơm.')
+      .intro,
+  ).toBe(intro);
+  expect(splitAttribution(credit).intro).toBe('');
+});
+
+it('preserves cooking references to images and removes multiple credits', () => {
+  const intro = 'Xếp rau như ảnh minh họa.\nXem ảnh bước 2 để cuốn bánh.';
+  expect(splitAttribution(intro).intro).toBe(intro);
+  expect(
+    splitAttribution(
+      intro + '\nẢnh bìa: An. Ảnh bước 2: Bình.\nNGUỒN ẢNH: TheMealDB',
+    ).intro,
+  ).toBe(intro);
+  expect(splitAttribution(null).intro).toBe('');
+});
+
 it('PUB-U05 Detail renders category, sorted steps/ingredients and literal text safely', async () => {
   vi.stubGlobal(
     'fetch',
@@ -133,6 +165,8 @@ it('PUB-U05 Detail renders category, sorted steps/ingredients and literal text s
           ? [{ id, name: 'Món Việt' }]
           : {
               title: '<img src=x onerror=alert(1)>',
+              description:
+                'Món ngon ngày lạnh. Ảnh bìa: An (CC BY 4.0). Nguồn ảnh: TheMealDB.',
               categoryId: id,
               author: { id: 'invalid', displayName: 'Author' },
               ingredients: [
@@ -149,6 +183,11 @@ it('PUB-U05 Detail renders category, sorted steps/ingredients and literal text s
   );
   const { container } = render(h(RecipeDetail, { slug: 'public-recipe' }));
   await screen.findByRole('link', { name: 'Món Việt' });
+  expect(container.querySelector('.recipe-description').textContent).toBe(
+    'Món ngon ngày lạnh.',
+  );
+  expect(container.querySelector('.recipe-attribution')).toBeNull();
+  expect(container.textContent).not.toMatch(/Nguồn ảnh|CC BY|TheMealDB/);
   expect(
     screen.getByRole('link', { name: 'Món Việt' }).getAttribute('href'),
   ).toBe('/recipes?category=' + id);
@@ -176,7 +215,8 @@ it('PUB-U05b CommunityPostDetail displays post overview and prominent recipe lin
         recipeId: '507f1f77bcf86cd799439012',
         slug: 'pho-bo-ha-noi',
         title: 'Phở bò Hà Nội',
-        description: 'Nước dùng trong ngọt thanh từ xương ống ninh 8 tiếng.',
+        description:
+          'Nước dùng trong ngọt thanh từ xương ống ninh 8 tiếng. Ảnh minh họa các bước nấu được tạo bằng AI. Ảnh bìa: TheMealDB.',
         author: { id: '507f1f77bcf86cd799439013', displayName: 'Bếp Hà Thành' },
         publishedAt: '2026-11-30T02:00:00.000Z',
         prepTimeMinutes: 20,
@@ -195,9 +235,15 @@ it('PUB-U05b CommunityPostDetail displays post overview and prominent recipe lin
       }),
     ),
   );
-  render(h(CommunityPostDetail, { slug: 'pho-bo-ha-noi' }));
+  const { container } = render(
+    h(CommunityPostDetail, { slug: 'pho-bo-ha-noi' }),
+  );
   await screen.findByRole('heading', { name: 'Phở bò Hà Nội', level: 1 });
-  expect(screen.getByText(/Nước dùng trong ngọt thanh/)).toBeTruthy();
+  expect(
+    screen.getByText('Nước dùng trong ngọt thanh từ xương ống ninh 8 tiếng.'),
+  ).toBeTruthy();
+  expect(container.querySelector('.recipe-attribution')).toBeNull();
+  expect(container.textContent).not.toMatch(/Nguồn ảnh|tạo bằng AI|TheMealDB/);
   const cta = screen.getByRole('link', { name: 'Xem công thức' });
   expect(cta.getAttribute('href')).toBe('/recipes/pho-bo-ha-noi');
   expect(screen.queryByText('Xương ống bò')).toBeNull();

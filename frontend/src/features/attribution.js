@@ -1,68 +1,30 @@
-import { createElement as h } from 'react';
+// Stop at a sentence or line boundary, keeping dots in URLs and license versions.
+const imageCredit =
+  /(?<![\p{L}\p{N}])(?:nguồn\s+ảnh|ảnh\s+(?:bìa|bước\s*\d+|minh\s+họa))\s*:[^\r\n]*?(?:[.!?](?=\s|$)|(?=[\r\n]|$))[ \t]*/giu;
+const generatedImage =
+  /(?<![\p{L}\p{N}])ảnh\s+(?:bìa(?:\s+và\s+ảnh\s+minh\s+họa)?|minh\s+họa|bước\s*\d+)(?:\s+các\s+bước\s+nấu)?\s+được\s+tạo\s+bằng\s+AI\b[.!?]?[ \t]*/giu;
 
-const ATTRIBUTION_START =
-  /(?:^|\s+)(Ảnh\s+(?:bìa|bước\s*\d+|minh\s+họa)\s*:[\s\S]*)$/i;
-const URL_TOKEN = /(https?:\/\/[^\s,)]+)/g;
-
-export function splitAttribution(text) {
-  if (typeof text !== 'string' || !text.trim()) {
-    return { intro: '', attribution: '' };
+export function splitAttribution(text, { truncated = false } = {}) {
+  if (typeof text !== 'string') return { intro: '', attribution: '' };
+  const credits = [];
+  function remove(credit) {
+    credits.push(credit.trim());
+    return '';
   }
-  const match = text.match(ATTRIBUTION_START);
-  if (!match) {
-    return { intro: text.trim(), attribution: '' };
-  }
-  const attribution = match[1].trim();
-  const intro = text.slice(0, match.index).trim();
-  return { intro, attribution };
-}
-
-function linkLabel(rawUrl) {
-  try {
-    const { hostname, pathname } = new URL(rawUrl);
-    const host = hostname.replace(/^www\./i, '').toLowerCase();
-    if (host === 'creativecommons.org') {
-      return pathname.includes('/licenses/')
-        ? 'Xem giấy phép'
-        : 'Creative Commons';
+  let intro = text.replace(imageCredit, remove).replace(generatedImage, remove);
+  // A card summary can end before the AI sentence reaches “được tạo bằng AI”.
+  if (truncated) {
+    const tail = intro.match(/(?<!\S)ảnh (?:bìa|minh họa)[^.!?\r\n]*$/iu)?.[0];
+    if (
+      tail &&
+      [
+        'ảnh bìa và ảnh minh họa các bước nấu được tạo bằng ai.',
+        'ảnh minh họa các bước nấu được tạo bằng ai.',
+      ].some((sentence) => sentence.startsWith(tail.toLowerCase()))
+    ) {
+      credits.push(tail);
+      intro = intro.slice(0, -tail.length);
     }
-    if (host === 'commons.wikimedia.org') return 'Wikimedia Commons';
-    if (host.endsWith('.wikipedia.org') || host === 'wikipedia.org')
-      return 'Wikipedia';
-    if (host === 'unsplash.com') return 'Unsplash';
-    if (host === 'pexels.com') return 'Pexels';
-    if (host === 'pixabay.com') return 'Pixabay';
-    if (host === 'flickr.com') return 'Flickr';
-    return host;
-  } catch {
-    return 'Nguồn ảnh';
   }
-}
-
-export function AttributionNote({ text }) {
-  if (!text) return null;
-  const parts = text.split(URL_TOKEN);
-  return h(
-    'footer',
-    {
-      className: 'recipe-attribution',
-      'aria-label': 'Nguồn ảnh và bản quyền',
-    },
-    h('span', { className: 'recipe-attribution-label' }, 'Nguồn ảnh: '),
-    parts.map((part, idx) =>
-      /^https?:\/\//i.test(part)
-        ? h(
-            'a',
-            {
-              key: idx,
-              href: part,
-              title: part,
-              target: '_blank',
-              rel: 'noopener noreferrer',
-            },
-            linkLabel(part),
-          )
-        : part,
-    ),
-  );
+  return { intro: intro.trim(), attribution: credits.join(' ') };
 }

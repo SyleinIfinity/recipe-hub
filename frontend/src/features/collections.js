@@ -162,12 +162,16 @@ export function CollectionPicker({ recipe, session }) {
     h(
       'button',
       {
-        className: 'text-link',
+        type: 'button',
+        className: 'collection-picker-trigger',
+        'aria-expanded': open,
+        'aria-haspopup': 'dialog',
         onClick: () => {
           setMessage('');
           setOpen(true);
         },
       },
+      h(Icon, { name: 'folderPlus', size: 19 }),
       'Thêm vào bộ sưu tập',
     ),
     !open && message && h('p', { role: 'status' }, message),
