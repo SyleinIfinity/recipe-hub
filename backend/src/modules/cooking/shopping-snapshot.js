@@ -1,3 +1,4 @@
+import { shoppingGroup } from '../../../../shared/shopping-group.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { scaleQuantity, validServings } from '../../../../shared/servings.js';
 import { fail } from '../social/social.policy.js';
@@ -11,8 +12,20 @@ const units = new Map([
   ['g', ['g', 1]],
   ['ml', ['ml', 1]],
   ['l', ['ml', 1000]],
+  ['lít', ['ml', 1000]],
 ]);
-export function generateItems(entries, recipes, groups) {
+export function generateItems(entries, recipes, groups, previous = []) {
+  // Old snapshots used literal lít keys. Preserve that exact bucket on explicit
+  // resync so an existing purchase never becomes a removed + newly added pair.
+  const legacyLitres = new Set(
+    previous
+      .filter(
+        (i) =>
+          i.sourceType === 'generated' && normalize(i.unit ?? '') === 'lít',
+      )
+      .map((i) => i.mergeKey),
+  );
+
   const buckets = new Map();
   for (const meal of entries) {
     const recipe = recipes.get(String(meal.recipeId));
@@ -32,18 +45,21 @@ export function generateItems(entries, recipes, groups) {
         quantityText = row.quantityText ?? '',
         note = row.note ?? '';
       const ambiguous = row.quantity == null || Boolean(quantityText);
-      const [base, multiplier] = (!ambiguous && units.get(normalize(unit))) || [
-        unit,
-        1,
-      ];
-      const key = fingerprint([
-        ingredientId ?? normalize(row.name),
-        Boolean(ingredientId),
-        normalize(base),
-        note,
-        quantityText,
-        ambiguous ? [meal.mealId, row.order] : null,
-      ]);
+      const keyFor = (base) =>
+        fingerprint([
+          ingredientId ?? normalize(row.name),
+          Boolean(ingredientId),
+          normalize(base),
+          note,
+          quantityText,
+          ambiguous ? [meal.mealId, row.order] : null,
+        ]);
+      const normalized = normalize(unit);
+      const keepLegacy = normalized === 'lít' && legacyLitres.has(keyFor(unit));
+      const [base, multiplier] = (!ambiguous &&
+        !keepLegacy &&
+        units.get(normalized)) || [unit, 1];
+      const key = keyFor(base);
       const quantity = scaleQuantity(
         row.quantity,
         recipe.servings,
@@ -61,7 +77,7 @@ export function generateItems(entries, recipes, groups) {
           unit: base,
           quantityText,
           note,
-          group: groups.get(ingredientId) ?? '',
+          group: groups.get(ingredientId) || shoppingGroup(row.name),
           purchased: false,
           purchasedAt: null,
         });

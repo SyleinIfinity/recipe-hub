@@ -233,7 +233,7 @@ it.each([
   { maxMinutes: '-1' },
   { maxMinutes: 'Infinity' },
   { maxMinutes: '1e2' },
-  { q: 'x'.repeat(121) },
+  { q: 'x'.repeat(161) },
   { q: '' },
   { q: { $ne: '' } },
   { q: '.*' },
@@ -1138,4 +1138,16 @@ it('bookmark totals and pages apply visibility first; cards read the current rec
   expect(
     found(await b.client.get(bookmarkPath).query({ page: 3, limit: 1 })),
   ).toEqual([]);
+});
+
+it('QA-005 finds a full title with more than ten distinct words and preserves pagination', async () => {
+  const title = 'Cá chẽm nướng gói giấy với chanh và dầu ô liu';
+  const r = await published({ title });
+  const q = title.normalize('NFD').replaceAll(' ', '  ');
+  const result = await search({ q, limit: 1 });
+  expect(result.status).toBe(200);
+  expect(found(result)).toEqual([String(r._id)]);
+  expect(result.body.meta.total).toBe(1);
+  expect(found(await search({ q, page: 2, limit: 1 }))).toEqual([]);
+  expect(found(await search({ q: 'Cá chẽm' }))).toContain(String(r._id));
 });

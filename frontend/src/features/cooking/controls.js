@@ -123,6 +123,7 @@ export function useOperation(refresh, { session, scope, onRecovered } = {}) {
       } else if (error.status === 409 || error.mutationOutcomeUncertain) {
         store.finish({
           stale: true,
+          unconfirmed: Boolean(error.mutationOutcomeUncertain),
           notice:
             error.status === 409
               ? 'Xung đột phiên bản. Đọc lại bản trên máy chủ để rà soát thay đổi.'
@@ -153,6 +154,7 @@ export function useOperation(refresh, { session, scope, onRecovered } = {}) {
     run,
     busy: state.busy,
     stale: state.stale,
+    unconfirmed: state.unconfirmed,
     uncertain,
     intent: state.intent,
     locked: state.busy || state.stale || uncertain,
@@ -163,7 +165,7 @@ export function useOperation(refresh, { session, scope, onRecovered } = {}) {
       state.notice && h('p', null, state.notice),
       state.stale &&
         button('Tải lại bản trên máy chủ', () => {
-          store.update({ stale: false, notice: '' });
+          store.update({ stale: false, unconfirmed: false, notice: '' });
           refresh();
         }),
       uncertain &&

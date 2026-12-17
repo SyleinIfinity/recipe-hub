@@ -1,16 +1,5 @@
-// Exact word matching; no stemming, substring, fuzzy or relevance ranking.
-export function searchTokens(text) {
-  return [
-    ...new Set(
-      text
-        .normalize('NFKD')
-        .replace(/\p{M}/gu, '')
-        .replace(/[đĐ]/g, 'd')
-        .toLowerCase()
-        .match(/[\p{L}\p{N}]+/gu) ?? [],
-    ),
-  ];
-}
+import { searchTokens } from '../../../../shared/recipe-search.js';
+export { searchTokens };
 export function recipeSearchFields(recipe) {
   return {
     searchTokens: searchTokens(

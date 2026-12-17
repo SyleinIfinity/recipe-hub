@@ -1,3 +1,7 @@
+import {
+  validRecipeQuery,
+  recipeQueryLimit,
+} from '../../../../shared/recipe-search.js';
 import { createElement as h, useState } from 'react';
 import { useRead } from '../../services/api.js';
 import { Icon, RecipeImage } from '../../components/ui/primitives.js';
@@ -20,6 +24,7 @@ export function MealPicker({ session, context, onPick, onClose, onDirty }) {
     [collection, setCollection] = useState(null),
     [chosen, choose] = useState(null),
     [servings, setServings] = useState(1);
+  const [invalid, setInvalid] = useState(false);
   const [rev, refresh] = useRefresh();
   const params = new URLSearchParams({ page, limit });
   if (source === 'own') params.set('status', 'all');
@@ -110,8 +115,12 @@ export function MealPicker({ session, context, onPick, onClose, onDirty }) {
                 className: 'pick-search',
                 onSubmit: (e) => {
                   e.preventDefault();
+                  const value = q.normalize('NFC').trim();
+                  if (value && !validRecipeQuery(value))
+                    return setInvalid(true);
+                  setInvalid(false);
                   setPage(1);
-                  search(q.trim());
+                  search(value);
                 },
               },
               field(
@@ -119,14 +128,26 @@ export function MealPicker({ session, context, onPick, onClose, onDirty }) {
                 h('input', {
                   type: 'search',
                   value: q,
-                  maxLength: 120,
+                  'aria-invalid': invalid,
+                  'aria-describedby': invalid ? 'meal-search-error' : undefined,
                   onChange: (e) => {
+                    setInvalid(false);
                     setQ(e.target.value);
                     onDirty(Boolean(e.target.value));
                   },
                 }),
               ),
               h('button', { className: 'button button-secondary' }, 'Tìm món'),
+              invalid &&
+                h(
+                  'p',
+                  {
+                    role: 'alert',
+                    id: 'meal-search-error',
+                    className: 'form-error',
+                  },
+                  `Hãy nhập từ khóa hợp lệ, tối đa ${recipeQueryLimit} ký tự.`,
+                ),
             ),
           collection &&
             h(

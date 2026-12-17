@@ -1,3 +1,4 @@
+import { shoppingGroup } from '../../../../shared/shopping-group.js';
 import { randomUUID } from 'node:crypto';
 import { localDate, monday } from '../../../../shared/calendar-week.js';
 import { publicRecipePipeline } from '../recipes/recipe-visibility.js';
@@ -127,7 +128,7 @@ export function cookingService({
     if (!row) missing();
     return row;
   }
-  async function snapshot(ownerId, week, version) {
+  async function snapshot(ownerId, week, version, previous) {
     const plan = await MealPlan.findOne({ ownerId, week }).lean();
     if (!plan) missing();
     if (version !== undefined && plan.version !== version) conflict();
@@ -136,12 +137,14 @@ export function cookingService({
       r.ingredients.map((i) => i.ingredientId).filter(Boolean),
     );
     const catalog = await Ingredient.find({ _id: { $in: ids } })
-      .select('group')
+      .select('name group')
       .lean();
-    const groups = new Map(catalog.map((i) => [String(i._id), i.group]));
+    const groups = new Map(
+      catalog.map((i) => [String(i._id), shoppingGroup(i.name, i.group)]),
+    );
     return {
       planVersion: plan.version,
-      items: generateItems(plan.entries, recipes, groups),
+      items: generateItems(plan.entries, recipes, groups, previous),
       revisions: [...recipes]
         .map(([id, r]) => [id, r.version])
         .sort(([a], [b]) => a.localeCompare(b)),
@@ -333,7 +336,12 @@ export function cookingService({
     async resync(actor, id, input, apply) {
       const row = await loadList(actor.user._id, id);
       editable(row, input.version);
-      const source = await snapshot(actor.user._id, row.sourceWeek);
+      const source = await snapshot(
+        actor.user._id,
+        row.sourceWeek,
+        undefined,
+        row.items,
+      );
       const hash = fingerprint([id, row.version, source]);
       if (apply && hash !== input.fingerprint) conflict();
       const { items, changes } = resyncItems(row.items, source.items);
